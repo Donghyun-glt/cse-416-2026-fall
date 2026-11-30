@@ -7,6 +7,7 @@ import type { ReplyLength, ReplyTone } from "@/lib/reply-draft";
 import { chip, primaryButton } from "./ui";
 import { GIcon, MAX_ATTACHMENT_BYTES, ToolbarButton, formatBytes } from "./mail-detail";
 import { COMPOSER_FONTS, EDITOR_CONTENT_CLASS, FormatToolbar } from "./format-toolbar";
+import { RecipientInput, loadContacts, rememberRecipients } from "./recipient-input";
 
 /** A draft of a new message as returned by GET /api/gmail/compose/draft. */
 export type ComposeDraft = { draftId: string; to: string; cc: string; bcc: string; subject: string; html: string; attachments: { filename: string; mimeType: string; size: number; downloadUrl: string }[] };
@@ -74,6 +75,8 @@ export function ComposeWindow({ initial, onClose, onSent, closeRequest = 0, send
   const [aiError, setAiError] = useState("");
   const [aiRetry, setAiRetry] = useState(""); // "AI is busy. Trying again (2 of 3)…" while waiting.
   const aiAbort = useRef<AbortController | null>(null);
+  // Start loading recipient suggestions as soon as the window opens, before the first keystroke.
+  useEffect(() => { void loadContacts(); }, []);
   // Closing the window stops a request that is still running or waiting to retry.
   useEffect(() => () => aiAbort.current?.abort(), []);
   const [aiUndo, setAiUndo] = useState<{ subject: string; html: string } | null>(null);
@@ -241,6 +244,7 @@ export function ComposeWindow({ initial, onClose, onSent, closeRequest = 0, send
           : response.status === 413 ? sendErrors.attachments_too_large : sendErrors[result.error ?? ""] ?? "Message could not be sent.");
       }
       closed.current = true;
+      rememberRecipients(to, cc, bcc);
       onSent();
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Message could not be sent."); }
     finally { setSending(false); }
@@ -260,12 +264,12 @@ export function ComposeWindow({ initial, onClose, onSent, closeRequest = 0, send
       {/* Hidden, not unmounted, while minimized so the text and formatting survive. */}
       <div className={minimized ? "hidden" : "flex min-h-0 flex-1 flex-col"}>
         <label className={row}><span className="shrink-0 text-mail-secondary">To</span>
-          <input value={to} onChange={(event) => setTo(event.target.value)} type="text" inputMode="email" autoFocus={!initial} aria-label="To" placeholder="name@example.com, another@example.com" className={input} />
+          <RecipientInput value={to} onChange={setTo} autoFocus={!initial} aria-label="To" placeholder="name@example.com, another@example.com" className={input} />
           {!showCopies && <button type="button" onClick={() => setShowCopies(true)} className="shrink-0 text-xs text-mail-secondary hover:underline">Cc Bcc</button>}
         </label>
         {showCopies && <>
-          <label className={row}><span className="shrink-0 text-mail-secondary">Cc</span><input value={cc} onChange={(event) => setCc(event.target.value)} type="text" inputMode="email" aria-label="Cc" className={input} /></label>
-          <label className={row}><span className="shrink-0 text-mail-secondary">Bcc</span><input value={bcc} onChange={(event) => setBcc(event.target.value)} type="text" inputMode="email" aria-label="Bcc" className={input} /></label>
+          <label className={row}><span className="shrink-0 text-mail-secondary">Cc</span><RecipientInput value={cc} onChange={setCc} aria-label="Cc" className={input} /></label>
+          <label className={row}><span className="shrink-0 text-mail-secondary">Bcc</span><RecipientInput value={bcc} onChange={setBcc} aria-label="Bcc" className={input} /></label>
         </>}
         <label className={row}><input value={subject} onChange={(event) => setSubject(event.target.value)} maxLength={500} aria-label="Subject" placeholder="Subject" className={input} /></label>
 
