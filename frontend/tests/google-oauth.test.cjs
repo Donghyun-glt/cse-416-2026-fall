@@ -65,7 +65,7 @@ function request(path, cookie = "", init = {}) {
 
 test("login requests account selection, Gmail consent, and offline access", async () => {
   const route = handler("connect");
-  const response = await route.GET(request("/api/google/connect?popup=1"));
+  const response = await route.GET(request("/api/google/connect"));
   assert.equal(response.status, 307);
   assert.equal(response.headers.get("location"), "https://accounts.google.com/o/oauth2/v2/auth");
   const options = route.authorization();
@@ -74,46 +74,38 @@ test("login requests account selection, Gmail consent, and offline access", asyn
   assert.ok(options.scope.includes("https://www.googleapis.com/auth/gmail.modify"));
   assert.ok(options.scope.includes("https://www.googleapis.com/auth/calendar.events"));
   assert.equal(response.cookies.get("gmail_oauth_state").value, options.state);
-  assert.equal(response.cookies.get("gmail_oauth_popup").value, "1");
   assert.match(response.headers.get("set-cookie"), /HttpOnly/);
   assert.match(response.headers.get("set-cookie"), /Secure/);
 });
 
 test("unconfigured server returns a recoverable login error", async () => {
   const route = handler("connect", false);
-  const response = await route.GET(request("/api/google/connect?popup=1"));
-  assert.equal(response.headers.get("location"), "https://mailflow.test/auth/google/complete?error=oauth_not_configured");
+  const response = await route.GET(request("/api/google/connect"));
+  assert.equal(response.headers.get("location"), "https://mailflow.test/?error=oauth_not_configured");
 });
 
-test("successful popup login creates an individual server session", async () => {
+test("successful login creates an individual server session and returns to the app", async () => {
   const route = handler("callback");
-  const response = await route.GET(request("/api/google/callback?state=expected&code=valid-code", "gmail_oauth_state=expected; gmail_oauth_popup=1"));
-  assert.equal(response.headers.get("location"), "https://mailflow.test/auth/google/complete");
+  const response = await route.GET(request("/api/google/callback?state=expected&code=valid-code", "gmail_oauth_state=expected"));
+  assert.equal(response.headers.get("location"), "https://mailflow.test/");
   const session = response.cookies.get("gmail_session").value;
   assert.equal(route.sessions.get(session).refresh_token, "fake-refresh");
-  assert.equal(response.cookies.get("gmail_oauth_state").value, "");
-  assert.equal(response.cookies.get("gmail_oauth_popup").value, "");
-  assert.ok(!response.headers.get("location").includes("fake-access"));
-});
-
-test("blocked-popup redirect flow still returns to the app", async () => {
-  const route = handler("callback");
-  const response = await route.GET(request("/api/google/callback?state=expected&code=valid-code", "gmail_oauth_state=expected; gmail_oauth_popup=0"));
-  assert.equal(response.headers.get("location"), "https://mailflow.test/");
   assert.equal(route.sessions.size, 1);
+  assert.equal(response.cookies.get("gmail_oauth_state").value, "");
+  assert.ok(!response.headers.get("location").includes("fake-access"));
 });
 
 test("mismatched state cannot create a session", async () => {
   const route = handler("callback");
-  const response = await route.GET(request("/api/google/callback?state=wrong&code=valid-code", "gmail_oauth_state=expected; gmail_oauth_popup=1"));
-  assert.equal(response.headers.get("location"), "https://mailflow.test/auth/google/complete?error=invalid_oauth_state");
+  const response = await route.GET(request("/api/google/callback?state=wrong&code=valid-code", "gmail_oauth_state=expected"));
+  assert.equal(response.headers.get("location"), "https://mailflow.test/?error=invalid_oauth_state");
   assert.equal(route.sessions.size, 0);
 });
 
 test("denied consent returns an error and clears the OAuth attempt", async () => {
   const route = handler("callback");
-  const response = await route.GET(request("/api/google/callback?state=expected&error=access_denied", "gmail_oauth_state=expected; gmail_oauth_popup=1"));
-  assert.equal(response.headers.get("location"), "https://mailflow.test/auth/google/complete?error=access_denied");
+  const response = await route.GET(request("/api/google/callback?state=expected&error=access_denied", "gmail_oauth_state=expected"));
+  assert.equal(response.headers.get("location"), "https://mailflow.test/?error=access_denied");
   assert.equal(response.cookies.get("gmail_oauth_state").value, "");
   assert.equal(route.sessions.size, 0);
 });
@@ -163,7 +155,7 @@ test("logout ends only the current session and expires its cookies on every retr
 
   for (const response of [await post(), await post()]) {
     assert.equal(response.status, 204);
-    for (const name of ["gmail_session", "gmail_oauth_state", "gmail_oauth_popup"]) {
+    for (const name of ["gmail_session", "gmail_oauth_state"]) {
       assert.equal(response.cookies.get(name).maxAge, 0);
       assert.equal(response.cookies.get(name).path, "/");
     }

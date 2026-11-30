@@ -3,8 +3,8 @@
 ## Google login
 
 Users visit the hosted application, click **Log in with Google**, select their
-personal account, and grant Gmail access. The popup closes and MailFlow loads
-their inbox. If popups are blocked, login uses a regular page redirect.
+personal account, and grant Gmail access. The same tab goes to Google and comes
+back to MailFlow, which then loads their inbox.
 Users do not create Google Cloud projects or edit environment files.
 
 The MailFlow team configures one application OAuth client per environment:

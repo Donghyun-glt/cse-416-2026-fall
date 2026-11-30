@@ -8,15 +8,14 @@ import {
 } from "@/lib/google";
 
 export async function GET(request: NextRequest) {
-  const popup = request.nextUrl.searchParams.get("popup") === "1";
   const state = randomBytes(32).toString("hex");
   if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET || !process.env.GOOGLE_REDIRECT_URI) {
-    const url = new URL(popup ? "/auth/google/complete" : "/", request.url);
+    const url = new URL("/", request.url);
     url.searchParams.set("error", "oauth_not_configured");
     return NextResponse.redirect(url);
   }
   if (!process.env.DATABASE_URL?.trim() || !process.env.SESSION_SECRET?.trim()) {
-    const url = new URL(popup ? "/auth/google/complete" : "/", request.url);
+    const url = new URL("/", request.url);
     url.searchParams.set("error", "storage_not_configured");
     return NextResponse.redirect(url);
   }
@@ -31,13 +30,6 @@ export async function GET(request: NextRequest) {
 
   const response = NextResponse.redirect(authorizationUrl);
   response.cookies.set("gmail_oauth_state", state, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: 10 * 60,
-  });
-  response.cookies.set("gmail_oauth_popup", popup ? "1" : "0", {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",

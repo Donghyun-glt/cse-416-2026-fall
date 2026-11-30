@@ -48,13 +48,9 @@ MailFlow AI is a single Next.js application. The backend is the set of Next.js r
 
 ### GET `/api/google/connect`
 
-Starts the OAuth flow. Requests the scopes `gmail.modify`, `calendar.events`, `openid`, `email`, and `profile`.
+Starts the OAuth flow in the same tab (the login button is a plain link to it). Requests the scopes `gmail.modify`, `calendar.events`, `openid`, `email`, and `profile`.
 
-| Query | Type | Notes |
-| --- | --- | --- |
-| `popup` | `"1"` (optional) | Login was opened in a popup; the callback then redirects to `/auth/google/complete` instead of `/`. |
-
-- **Success:** `302` to Google's consent screen. Sets `gmail_oauth_state` and `gmail_oauth_popup` cookies (HTTP-only, 10 minutes).
+- **Success:** `302` to Google's consent screen. Sets the `gmail_oauth_state` cookie (HTTP-only, 10 minutes).
 - **Error:** if `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, or `GOOGLE_REDIRECT_URI` is missing, `302` back to the app with `?error=oauth_not_configured`.
 
 ### GET `/api/google/callback`
@@ -67,7 +63,7 @@ Google redirects here after consent.
 | `state` | Must equal the `gmail_oauth_state` cookie |
 | `error` | Set by Google when the user denies access |
 
-- **Success:** exchanges the code for tokens, stores an encrypted session, sets the `gmail_session` cookie, and redirects (`302`) to `/` or `/auth/google/complete`.
+- **Success:** exchanges the code for tokens, stores an encrypted session, sets the `gmail_session` cookie, and redirects (`302`) to `/`.
 - **Errors:** redirects with `?error=invalid_oauth_state`, `?error=token_exchange_failed`, or the error value Google returned.
 
 ### GET `/api/google/profile`
@@ -93,7 +89,7 @@ Google redirects here after consent.
 
 ### POST `/api/google/logout`
 
-Deletes the stored session and clears the `gmail_session`, `gmail_oauth_state`, and `gmail_oauth_popup` cookies. It succeeds when there is no session.
+Deletes the stored session and clears the `gmail_session` and `gmail_oauth_state` cookies. It succeeds when there is no session.
 
 - **Success:** `204` with no body.
 - **Errors:** `403 invalid_logout_origin` (the request came from another site); `503 logout_failed`.

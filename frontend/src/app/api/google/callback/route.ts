@@ -3,12 +3,10 @@ import { createGoogleOAuthClient } from "@/lib/google";
 import { createGmailSession } from "@/lib/gmail-session";
 
 function redirectAfterLogin(request: NextRequest, error?: string) {
-  const popup = request.cookies.get("gmail_oauth_popup")?.value === "1";
-  const url = new URL(popup ? "/auth/google/complete" : "/", request.url);
+  const url = new URL("/", request.url);
   if (error) url.searchParams.set("error", error);
   const response = NextResponse.redirect(url);
   response.cookies.delete("gmail_oauth_state");
-  response.cookies.delete("gmail_oauth_popup");
   return response;
 }
 

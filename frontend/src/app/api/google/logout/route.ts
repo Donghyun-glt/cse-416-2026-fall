@@ -16,7 +16,7 @@ export async function POST(request: NextRequest) {
   }
 
   const response = new NextResponse(null, { status: 204 });
-  for (const name of ["gmail_session", "gmail_oauth_state", "gmail_oauth_popup"]) {
+  for (const name of ["gmail_session", "gmail_oauth_state"]) {
     response.cookies.set(name, "", {
       httpOnly: true,
       sameSite: "lax",
