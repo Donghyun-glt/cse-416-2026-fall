@@ -867,7 +867,10 @@ export function MailClient({ initialConnected, initialTheme, loginError }: {
           <div className="flex min-w-0 items-center gap-2.5 sm:block">
             <BrandMark className="size-8 sm:hidden" />
             <div className="min-w-0">
-              <div className="mb-3 max-sm:hidden"><Wordmark /></div>
+              <div className="mb-3 max-sm:hidden">
+                {/* The logo goes home to the Daily Briefing, like the tab of the same name. */}
+                <button type="button" onClick={() => changeView("briefing")} aria-label="MailFlow AI, go to Daily Briefing" className="block cursor-pointer rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-mail-accent"><Wordmark /></button>
+              </div>
               <h1 className="truncate text-[23px] leading-tight tracking-[-0.04em] max-sm:text-[19px] sm:text-[30px]">
                 <span className="sm:hidden">{viewTitles[view]}</span><span className="max-sm:hidden">{pageTitle}</span>
               </h1>

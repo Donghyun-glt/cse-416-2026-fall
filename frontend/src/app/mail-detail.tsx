@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import type { Priority } from "@/lib/mail-priority";
 import type { GmailAttachment } from "@/lib/gmail-message";
 import type { ReplyLength, ReplyTone } from "@/lib/reply-draft";
@@ -239,6 +240,79 @@ function FileBadge({ kind, className = "h-5 w-5" }: { kind: FileKind; className?
 // Email body (sandboxed iframe that grows with its content)
 // ---------------------------------------------------------------------------
 
+// Pictures smaller than this (icons, logos in a footer, tracking pixels) are not opened in the viewer.
+const MIN_VIEWABLE_IMAGE_PX = 64;
+
+function isViewableImage(img: HTMLImageElement) {
+  if (!img.currentSrc && !img.src) return false;
+  const rect = img.getBoundingClientRect();
+  return img.naturalWidth >= MIN_VIEWABLE_IMAGE_PX && img.naturalHeight >= MIN_VIEWABLE_IMAGE_PX
+    && rect.width >= MIN_VIEWABLE_IMAGE_PX / 2 && rect.height >= MIN_VIEWABLE_IMAGE_PX / 2;
+}
+
+/**
+ * Whether a link in an email goes somewhere real. An email is shown from srcdoc, whose
+ * relative addresses resolve against this app's own page, so `href="#"`, `href=""` or
+ * `href="photo.jpg"` would load MailFlow itself inside the message. Those, and cid: or
+ * about: links, lead nowhere; http(s) links to other sites, mailto: and tel: do.
+ */
+function linkLeadsSomewhere(link: HTMLAnchorElement) {
+  const raw = (link.getAttribute("href") ?? "").trim();
+  if (!raw || raw.startsWith("#")) return false;
+  try {
+    const url = new URL(link.href);
+    if (url.protocol === "mailto:" || url.protocol === "tel:") return true;
+    return (url.protocol === "http:" || url.protocol === "https:") && url.origin !== window.location.origin;
+  } catch {
+    return false;
+  }
+}
+
+/** A link straight to a picture file (or to the very picture it wraps) is shown in the viewer too. */
+function linksToImage(link: HTMLAnchorElement, img: HTMLImageElement) {
+  return link.href === img.currentSrc || link.href === img.src || /\.(?:png|jpe?g|gif|webp|avif|bmp)(?:[?#]|$)/i.test(link.href);
+}
+
+/** Full-screen picture viewer for images inside an email body, like Gmail's. */
+function ImageViewer({ images, index, onIndexChange, onClose }: { images: string[]; index: number; onIndexChange: (index: number) => void; onClose: () => void }) {
+  const src = images[index];
+  const hasPrev = index > 0;
+  const hasNext = index < images.length - 1;
+  const [failedSrc, setFailedSrc] = useState("");
+  const failed = failedSrc === src;
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") { event.preventDefault(); onClose(); }
+      if (event.key === "ArrowLeft" && hasPrev) onIndexChange(index - 1);
+      if (event.key === "ArrowRight" && hasNext) onIndexChange(index + 1);
+    };
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", onKey);
+    return () => { window.removeEventListener("keydown", onKey); document.body.style.overflow = previousOverflow; };
+  }, [hasNext, hasPrev, index, onClose, onIndexChange]);
+  const openable = /^https?:/i.test(src);
+  // Rendered into <body> so no transformed or clipped ancestor can trap the overlay.
+  return createPortal(
+    <div role="dialog" aria-modal="true" aria-label="Image viewer" className="fixed inset-0 z-[100] flex flex-col bg-[#000000e6]" style={{ fontFamily: GMAIL_FONT }} onClick={onClose}>
+      <header className="flex h-16 shrink-0 items-center gap-3 px-3 pt-[env(safe-area-inset-top)] text-white" onClick={(event) => event.stopPropagation()}>
+        <button type="button" onClick={onClose} aria-label="Close" title="Close" className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-white/15"><GIcon name="back" /></button>
+        <span className="min-w-0 flex-1 truncate text-sm font-medium">Image{images.length > 1 ? ` ${index + 1} of ${images.length}` : ""}</span>
+        {openable && <a href={src} target="_blank" rel="noreferrer" aria-label="Open in new tab" title="Open in new tab" className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-white/15"><GIcon name="openNew" /></a>}
+      </header>
+      <div className="relative flex min-h-0 flex-1 items-center justify-center px-4 pb-6 sm:px-20">
+        {failed
+          ? <p className="rounded-lg bg-[#3c4043] px-8 py-6 text-sm text-white" onClick={(event) => event.stopPropagation()}>This image could not be loaded.</p>
+          // eslint-disable-next-line @next/next/no-img-element -- an image from inside the email
+          : <img key={src} src={src} alt="" onError={() => setFailedSrc(src)} onClick={(event) => event.stopPropagation()} className="max-h-full max-w-full rounded object-contain shadow-2xl" />}
+        {hasPrev && <button type="button" onClick={(event) => { event.stopPropagation(); onIndexChange(index - 1); }} aria-label="Previous image" className="absolute left-3 top-1/2 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full bg-[#3c4043cc] text-white hover:bg-[#5f6368]"><GIcon name="chevronLeft" className="h-7 w-7" /></button>}
+        {hasNext && <button type="button" onClick={(event) => { event.stopPropagation(); onIndexChange(index + 1); }} aria-label="Next image" className="absolute right-3 top-1/2 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full bg-[#3c4043cc] text-white hover:bg-[#5f6368]"><GIcon name="chevronRight" className="h-7 w-7" /></button>}
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
 function EmailBody({ html, inert, onReady, placeholder }: { html: string; inert?: boolean; onReady?: () => void; placeholder?: ReactNode }) {
   const frameRef = useRef<HTMLIFrameElement>(null);
   const observerRef = useRef<ResizeObserver | null>(null);
@@ -246,6 +320,9 @@ function EmailBody({ html, inert, onReady, placeholder }: { html: string; inert?
   // The body stays hidden until its real height is known, so it is never
   // shown squeezed into the starting box with its own scrollbar.
   const [measured, setMeasured] = useState(false);
+  // Pictures from the email open in a viewer, like Gmail: the list of pictures and the one shown.
+  const [viewer, setViewer] = useState<{ images: string[]; index: number } | null>(null);
+  const wiredDocs = useRef(new WeakSet<Document>()); // Documents whose clicks are already handled.
   const onReadyRef = useRef(onReady);
   useEffect(() => { onReadyRef.current = onReady; }, [onReady]);
   // An email laid out for a wider screen (a 600 px newsletter on a phone) is scaled down to
@@ -270,7 +347,11 @@ function EmailBody({ html, inert, onReady, placeholder }: { html: string; inert?
     else setHeight(Math.max(60, root?.scrollHeight ?? 0, doc.body?.scrollHeight ?? 0));
   }, [fitWidth]);
   const handleLoad = useCallback(() => {
-    const doc = frameRef.current?.contentDocument;
+    const frame = frameRef.current;
+    const doc = frame?.contentDocument;
+    // If the frame was ever taken to a page of this app (a link the click handler below did
+    // not catch), put the message back instead of showing the app inside itself.
+    if (frame && doc && /^https?:/i.test(doc.URL)) { frame.srcdoc = html; return; }
     // Ignore the empty page a new iframe starts with; wait for the message itself.
     if (!doc?.body || doc.URL === "about:blank") return;
     syncHeight();
@@ -282,7 +363,33 @@ function EmailBody({ html, inert, onReady, placeholder }: { html: string; inert?
     if (frameRef.current) observerRef.current.observe(frameRef.current);
     // Late-loading inline images change the height after onLoad.
     doc.querySelectorAll("img").forEach((img) => img.addEventListener("load", syncHeight));
-  }, [syncHeight]);
+    if (wiredDocs.current.has(doc)) return;
+    wiredDocs.current.add(doc);
+    // Pictures show a zoom cursor once they are known to be big enough to open.
+    const opensInViewer = (img: HTMLImageElement, link: HTMLAnchorElement | null) =>
+      isViewableImage(img) && (!link || !linkLeadsSomewhere(link) || linksToImage(link, img));
+    const markViewable = (img: HTMLImageElement) => { if (opensInViewer(img, img.closest("a[href]"))) img.style.cursor = "zoom-in"; };
+    doc.querySelectorAll("img").forEach((img) => { if (img.complete) markViewable(img); else img.addEventListener("load", () => markViewable(img), { once: true }); });
+    doc.addEventListener("click", (event) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
+      const target = event.target as Element | null;
+      const link = target?.closest?.("a[href]") as HTMLAnchorElement | null;
+      const img = target?.closest?.("img") as HTMLImageElement | null;
+      if (img && opensInViewer(img, link)) {
+        event.preventDefault();
+        const images = [...new Set([...doc.querySelectorAll("img")].filter(isViewableImage).map((item) => item.currentSrc || item.src))];
+        setViewer({ images, index: Math.max(0, images.indexOf(img.currentSrc || img.src)) });
+        return;
+      }
+      if (!link || linkLeadsSomewhere(link)) return; // Real links open in a new tab (<base target="_blank">).
+      event.preventDefault();
+      // "#section" links in a newsletter's table of contents jump within the message.
+      const fragment = decodeURIComponent((link.getAttribute("href") ?? "").trim().slice(1));
+      if ((link.getAttribute("href") ?? "").trim().startsWith("#") && fragment) {
+        (doc.getElementById(fragment) ?? doc.getElementsByName(fragment)[0])?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    });
+  }, [html, syncHeight]);
   // srcdoc can finish loading before React attaches onLoad (fast/cached
   // renders), in which case the iframe would stay at its initial height.
   // A new iframe first holds an empty about:blank page that also reports
@@ -314,6 +421,7 @@ function EmailBody({ html, inert, onReady, placeholder }: { html: string; inert?
         style={measured
           ? { height, overflow: "hidden", pointerEvents: inert ? "none" : undefined }
           : { height, overflow: "hidden", position: "absolute", left: 0, top: 0, visibility: "hidden", pointerEvents: "none" }} />
+      {viewer && <ImageViewer images={viewer.images} index={viewer.index} onIndexChange={(index) => setViewer((current) => current && { ...current, index })} onClose={() => setViewer(null)} />}
     </div>
   );
 }
