@@ -53,4 +53,7 @@ test("every content column is written through the vault, never as plain text", (
   }
   assert.doesNotMatch(db, /JSON\.stringify\(input\.(analysis|details)\)/);
   assert.doesNotMatch(db, /analysis->>/); // Nothing inside the analysis is read in SQL any more.
+  // Candidate keys carry an event's date and sometimes its title: stored only as a keyed hash.
+  assert.match(db, /lookupToken\(userId, `calendar_event_states\.candidate_key:/);
+  assert.match(db, /INSERT INTO calendar_event_states[\s\S]*?\[input\.userId, input\.gmailMessageId, storedKey,/);
 });

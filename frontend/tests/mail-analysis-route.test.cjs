@@ -13,7 +13,7 @@ function load(file, imports) {
  return exported;
 }
 class GeminiError extends Error { constructor(message, status, code, retryable = false) { super(message); this.status = status; this.code = code; this.retryable = retryable; } }
-function handler({ signedOut = false, superseded = false, geminiFailure = null, db = { insights: new Map(), states: new Map(), todos: new Map() } } = {}) {
+function handler({ signedOut = false, superseded = false, geminiFailure = null, labels = ['INBOX'], db = { insights: new Map(), states: new Map(), todos: new Map() } } = {}) {
  let generations = 0, saved, gmailReads = 0;
  const source = 'Your account is locked. Reset your access now.';
  const raw = { relevance: 'recipient_action', stakes: 'high', reason: 'Access is blocked and requires action.', reasonEvidence: 'Your account is locked.', activeBlocker: true, blockerEvidence: 'Your account is locked.', keyPoints: [{ kind: 'action', text: 'Reset your access now.', evidence: 'Reset your access now.', owner: 'recipient', importance: 'critical', date: null, dateEvidence: '' }], candidates: [] };
@@ -21,11 +21,12 @@ function handler({ signedOut = false, superseded = false, geminiFailure = null, 
  const route = load('app/api/gmail/messages/[id]/calendar-suggestions/route.ts', {
   '@/lib/google': { createGoogleOAuthClient: () => ({ setCredentials() {} }) },
   '@/lib/gmail-session': { getGmailSessionWithUser: async () => signedOut ? undefined : { tokens: {}, userId: 1 }, attachGmailSessionToUser: async () => {} },
-  googleapis: { google: { gmail: () => ({ users: { messages: { get: async () => { gmailReads++; return ({ data: { id: 'm1', threadId: 't1', labelIds: ['INBOX'] } }); } }, threads: { get: async () => ({ data: { messages: [{ id: superseded ? 'm2' : 'm1', internalDate: '2' }] } }) }, getProfile: async () => ({ data: { emailAddress: 'me@example.com' } }) } }), calendar: () => { throw new Error('Analysis must never write to Calendar'); } } },
+  googleapis: { google: { gmail: () => ({ users: { messages: { get: async () => { gmailReads++; return ({ data: { id: 'm1', threadId: 't1', labelIds: labels } }); } }, threads: { get: async () => ({ data: { messages: [{ id: superseded ? 'm2' : 'm1', internalDate: '2' }] } }) }, getProfile: async () => ({ data: { emailAddress: 'me@example.com' } }) } }), calendar: () => { throw new Error('Analysis must never write to Calendar'); } } },
   '@/lib/gmail-message': { parseGmailMessage: () => ({ subject: 'Notice', html: source, unsubscribeUrl: 'https://example.com/unsubscribe', date: '2026-11-14T00:00:00Z', from: 'noreply@example.com', to: 'me@example.com', cc: '' }) },
   '@/lib/reply-draft': { emailBodyToText: (body) => body },
   '@/lib/gemini': { generateText: async () => { generations++; if (geminiFailure) throw geminiFailure; return JSON.stringify(raw); }, GeminiError, geminiModel: () => 'test' },
   '@/lib/mail-analysis': analysis,
+  '@/lib/calendar-suggestion': require('../src/lib/calendar-suggestion.ts'),
   '@/lib/summary-todo': loadTodo(),
   '@/lib/mailflow-db': {
    getUserAbout: async () => null, listSummaryAnswers: async () => [], createTodoItem: async (item) => { db.todos.set(item.gmailMessageId, { ...item, status: 'open' }); }, getTodoItem: async (user, id) => db.todos.get(id) ?? null,
@@ -80,4 +81,13 @@ test('a briefly unavailable AI answers 503 with Retry-After so the browser asks 
  assert.equal(missingKey.status, 503); assert.equal(missingKey.headers.get('Retry-After'), null);
  const rejected = await call(new GeminiError('Invalid schema', 400, 'request_failed'));
  assert.equal(rejected.status, 502); assert.equal(rejected.headers.get('Retry-After'), null);
+});
+
+test('mail sent to yourself (SENT and INBOX) is analysed; mail sent only to others is not', async () => {
+ const selfSent = handler({ labels: ['SENT', 'INBOX'] });
+ const analysed = await (await selfSent.POST(request(), { params: Promise.resolve({ id: 'm1' }) })).json();
+ assert.equal(analysed.analysis.priority, 'urgent'); assert.equal(selfSent.generations(), 1);
+ const sentToOthers = handler({ labels: ['SENT'] });
+ const skipped = await (await sentToOthers.POST(request(), { params: Promise.resolve({ id: 'm1' }) })).json();
+ assert.match(skipped.note, /not eligible/); assert.equal(sentToOthers.generations(), 0);
 });

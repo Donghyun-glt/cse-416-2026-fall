@@ -128,8 +128,13 @@ answers, task text) are encrypted by the application before they are written
 to its row and column). The key (`DATA_ENCRYPTION_KEY`) lives only in the server
 environment, so database access alone, including a developer's, shows ciphertext.
 Emails, message IDs, priority labels, dates and statuses stay readable because
-queries need them. OAuth tokens are additionally bound to the session cookie.
-`scripts/encrypt-existing-data.mjs` encrypts rows written before this change.
+queries need them. Values that must be matched in SQL but carry content are kept
+only as a keyed hash: the AI-instruction part of a cached reply draft's key, and
+the key of a suggested event (its date, time and sometimes title). OAuth tokens
+are additionally bound to the session cookie.
+`scripts/encrypt-existing-data.mjs` encrypts rows written before this change, and
+`scripts/hash-calendar-keys.mjs` hashes suggested-event keys stored before they
+were hashed (both count only unless run with `--apply`).
 This does not protect against someone who also holds the server key or can
 deploy server code.
 

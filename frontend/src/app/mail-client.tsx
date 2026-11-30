@@ -118,7 +118,10 @@ function greeting() {
   return "Good evening";
 }
 
-/** The four numbers at the top of the Daily Briefing. */
+/**
+ * The numbers at the top of the Daily Briefing, set straight on the page (no box around
+ * them): today's total, then each priority, divided by thin lines.
+ */
 function MetricGrid({ messages, loading }: { messages: Mail[]; loading: boolean }) {
   const count = (priority: Priority) => messages.filter((message) => message.priority === priority).length;
   const metrics = [
@@ -127,16 +130,18 @@ function MetricGrid({ messages, loading }: { messages: Mail[]; loading: boolean 
     { label: "FYI", value: count("fyi"), note: "Stay informed" },
     { label: "Low priority", value: count("low"), note: "Read later" },
   ];
+  // Thin dividers between the numbers: a 2 × 2 grid on narrow screens, one row on wide ones.
+  const divider = ["", "border-l pl-5 sm:pl-7", "max-lg:mt-4 max-lg:pt-4 max-lg:border-t lg:border-l lg:pl-7", "border-l pl-5 sm:pl-7 max-lg:mt-4 max-lg:border-t max-lg:pt-4"];
   return (
-    <div className="grid grid-cols-2 gap-[15px] lg:grid-cols-4">
-      {metrics.map((metric) => (
-        <div key={metric.label} className={`${panel} p-[15px] sm:p-[22px]`}>
+    <section aria-label="Today's mail at a glance" className="grid grid-cols-2 py-1 lg:grid-cols-4">
+      {metrics.map((metric, index) => (
+        <div key={metric.label} className={`border-mail-line pr-3 ${divider[index]}`}>
           <span className="block text-[11px] font-bold uppercase tracking-[0.06em] text-mail-muted">{metric.label}</span>
           <b className="mb-1 mt-[9px] block text-[35px] leading-tight tracking-[-0.05em]">{loading ? "–" : metric.value}</b>
           <small className="block text-[11px] font-medium text-mail-muted">{metric.note}</small>
         </div>
       ))}
-    </div>
+    </section>
   );
 }
 

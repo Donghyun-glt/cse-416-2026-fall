@@ -51,8 +51,8 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       // events is left to do, so that reason comes off the Summary item.
       try {
         const insight = await getMessageInsight(userId, id) as { candidates?: CalendarSuggestion[] } | null;
-        const states = await getCalendarEventStates(userId, id);
         const keys = candidateKeys(insight?.candidates ?? []);
+        const states = await getCalendarEventStates(userId, id, keys);
         if (keys.every((key) => states[key] && states[key].status !== "pending")) await resolveTodoReason(userId, id, "event");
       } catch { console.error("Summary to-do could not be updated after an event decision"); }
     }

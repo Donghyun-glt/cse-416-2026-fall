@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { getGmailSessionWithUser } from "@/lib/gmail-session";
-import { getCalendarEventStatesForMessages, getMessageInsights } from "@/lib/mailflow-db";
+import { calendarEventStatesFor, getCalendarEventStatesForMessages, getMessageInsights } from "@/lib/mailflow-db";
+import { candidateKeys, type CalendarSuggestion } from "@/lib/calendar-suggestion";
 
 // Gmail message ids are short hex strings; anything else is not a message of this user.
 const MESSAGE_ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -31,13 +32,15 @@ export async function POST(request: NextRequest) {
       getMessageInsights(session.userId, ids),
       getCalendarEventStatesForMessages(session.userId, ids),
     ]);
+    const userId = session.userId;
     const insights = Object.fromEntries([...analyses].map(([id, stored]) => {
       const analysis = stored as { summary?: unknown; reason?: unknown; candidates?: unknown };
+      const candidates = Array.isArray(analysis.candidates) ? analysis.candidates as CalendarSuggestion[] : [];
       return [id, {
         // Only what a card shows; the full analysis stays on the server.
         analysis: { summary: typeof analysis.summary === "string" ? analysis.summary : "", reason: typeof analysis.reason === "string" ? analysis.reason : "" },
-        candidates: Array.isArray(analysis.candidates) ? analysis.candidates : [],
-        eventStates: eventStates.get(id) ?? {},
+        candidates,
+        eventStates: calendarEventStatesFor(userId, id, eventStates.get(id) ?? [], candidateKeys(candidates)),
       }];
     }));
     return NextResponse.json({ insights }, { headers: { "Cache-Control": "no-store" } });

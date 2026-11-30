@@ -7,6 +7,7 @@ import { parseGmailMessage } from "@/lib/gmail-message";
 import { emailBodyToText } from "@/lib/reply-draft";
 import { generateText, GeminiError, geminiModel } from "@/lib/gemini";
 import { decideTodo, profileForPrompt } from "@/lib/summary-todo";
+import { candidateKeys, type CalendarSuggestion } from "@/lib/calendar-suggestion";
 import { ANALYSIS_VERSION, analysisPrompt, analysisSchema, validateMailAnalysis, type AnalysisContext } from "@/lib/mail-analysis";
 import { createTodoItem, getCalendarEventStates, getMessageInsight, getTodoItem, getUserAbout, listSummaryAnswers, recordPriority, saveMessageInsight, upsertUser, type CalendarEventState, type TodoItem } from "@/lib/mailflow-db";
 
@@ -44,9 +45,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     try { new Intl.DateTimeFormat("en", { timeZone: options.timeZone }); timeZone = options.timeZone; } catch { /* Reference dates fall back to UTC with a review warning. */ }
   }
   const storedResponse = async (userId: number) => {
-    const stored = await getMessageInsight(userId, id) as { candidates?: unknown[] } | null;
+    const stored = await getMessageInsight(userId, id) as { candidates?: CalendarSuggestion[] } | null;
     if (!stored) return null;
-    const [eventStates, todo] = await Promise.all([getCalendarEventStates(userId, id), getTodoItem(userId, id)]);
+    const [eventStates, todo] = await Promise.all([getCalendarEventStates(userId, id, candidateKeys(stored.candidates ?? [])), getTodoItem(userId, id)]);
     return NextResponse.json({ analysis: stored, candidates: stored.candidates ?? [], eventStates, todo, stored: true, prioritySaved: false, version: ANALYSIS_VERSION }, { headers: { "Cache-Control": "no-store" } });
   };
   if (session.userId !== null) {
@@ -59,7 +60,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const auth = createGoogleOAuthClient(); auth.setCredentials(session.tokens);
     const gmail = google.gmail({ version: "v1", auth });
     const original = (await gmail.users.messages.get({ userId: "me", id, format: "full" })).data;
-    if (original.labelIds?.some((label) => ["SPAM", "TRASH", "SENT", "DRAFT"].includes(label))) return NextResponse.json({ candidates: [], note: "This message is not eligible for automatic content analysis." });
+    // Mail the user sent to others is not analysed; mail they sent to themselves is also in
+    // their inbox (SENT and INBOX), and is analysed like any other received message.
+    const labels = original.labelIds ?? [];
+    const sentToOthers = labels.includes("SENT") && !labels.includes("INBOX");
+    if (sentToOthers || labels.some((label) => ["SPAM", "TRASH", "DRAFT"].includes(label))) return NextResponse.json({ candidates: [], note: "This message is not eligible for automatic content analysis." });
     let superseded = false;
     if (original.threadId) {
       const thread = (await gmail.users.threads.get({ userId: "me", id: original.threadId, format: "metadata", metadataHeaders: ["Date"] })).data;

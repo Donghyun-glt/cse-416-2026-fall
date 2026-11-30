@@ -21,18 +21,20 @@ function database(rowsFor) {
     "./postgres": { query: async (text, values) => { queries.push({ text, values: JSON.parse(JSON.stringify(values)) }); return { rows: rowsFor(text) }; }, withTransaction: async () => { throw new Error("not used"); } },
     "./user-about": { ABOUT_FIELDS: [], roleText: () => "" },
     // Stored JSON comes back as-is here; the real vault decrypts it per user.
-    "./data-vault": { lookupToken: () => "", open: (u, c, v) => v, openJson: (u, c, v) => v ?? null, seal: (u, c, v) => v, sealJson: (u, c, v) => JSON.stringify(v) },
+    // lookupToken stands in for the keyed hash: recognisable here, never the key itself.
+    "./data-vault": { lookupToken: (u, c, v) => v ? `h:${u}:${c}:${v}` : "", open: (u, c, v) => v, openJson: (u, c, v) => v ?? null, seal: (u, c, v) => v, sealJson: (u, c, v) => JSON.stringify(v) },
   });
   return { db, queries };
 }
 
 test("stored analyses and event states of many messages are read in one query each", async () => {
+  const hashedA = "h:7:calendar_event_states.candidate_key:m1:a";
   const { db, queries } = database((text) => text.includes("FROM message_insights")
     ? [{ gmail_message_id: "m1", analysis: { summary: "Review before Thursday" } }, { gmail_message_id: "m3", analysis: { reason: "Newsletter" } }]
-    : [{ gmail_message_id: "m1", candidate_key: "a", status: "saved", details: { title: "Review" } }, { gmail_message_id: "m1", candidate_key: "b", status: "dismissed", details: null }]);
+    : [{ gmail_message_id: "m1", candidate_key: hashedA, status: "saved", details: { title: "Review" } }, { gmail_message_id: "m1", candidate_key: "b", status: "dismissed", details: null }]);
   const ids = ["m1", "m2", "m3"];
   const insights = await db.getMessageInsights(7, ids);
-  const states = await db.getCalendarEventStatesForMessages(7, ids);
+  const rows = await db.getCalendarEventStatesForMessages(7, ids);
 
   assert.equal(queries.length, 2);
   for (const { text, values } of queries) {
@@ -41,10 +43,30 @@ test("stored analyses and event states of many messages are read in one query ea
   }
   assert.deepEqual([...insights.keys()], ["m1", "m3"]); // m2 not analysed yet: absent
   assert.equal(insights.get("m1").summary, "Review before Thursday");
-  assert.deepEqual([...states.keys()], ["m1"]);
-  assert.equal(states.get("m1").a.status, "saved");
-  assert.equal(states.get("m1").a.details.title, "Review");
-  assert.deepEqual({ ...states.get("m1").b.details }, {});
+  assert.deepEqual([...rows.keys()], ["m1"]);
+
+  // Matched to the analysis's plain keys: "a" by its hash, "b" as a row stored before keys were hashed.
+  const states = db.calendarEventStatesFor(7, "m1", rows.get("m1"), ["a", "b", "c"]);
+  assert.deepEqual(Object.keys(states), ["a", "b"]); // "c" has no stored row
+  assert.equal(states.a.status, "saved");
+  assert.equal(states.a.details.title, "Review");
+  assert.equal(states.b.status, "dismissed");
+  assert.deepEqual({ ...states.b.details }, {});
+  // Another user's hash of the same key does not match.
+  assert.deepEqual(Object.keys(db.calendarEventStatesFor(8, "m1", rows.get("m1"), ["a"])), []);
+});
+
+test("an event decision is stored under a hashed key, never the key itself", async () => {
+  const { db, queries } = database(() => []);
+  const key = "2026-12-03:14:00:appointment:midterm exam";
+  await db.saveCalendarEventState({ userId: 7, gmailMessageId: "m1", candidateKey: key, status: "saved", details: { title: "Midterm exam" } });
+  const [insert, cleanup] = queries;
+  assert.match(insert.text, /INSERT INTO calendar_event_states/);
+  assert.equal(insert.values[2], `h:7:calendar_event_states.candidate_key:m1:${key}`);
+  assert.ok(insert.values.every((value) => value !== key));
+  // The row from before keys were hashed, if any, is removed in its favour.
+  assert.match(cleanup.text, /DELETE FROM calendar_event_states/);
+  assert.deepEqual(cleanup.values, [7, "m1", key]);
 });
 
 test("no ids means no query", async () => {
@@ -61,7 +83,9 @@ function route({ session = { tokens: {}, userId: 1 }, analyses = new Map(), stat
     "@/lib/mailflow-db": {
       getMessageInsights: async (userId, ids) => { calls.push(["insights", userId, [...ids]]); if (fail) throw new Error("db down"); return analyses; },
       getCalendarEventStatesForMessages: async (userId, ids) => { calls.push(["states", userId, [...ids]]); return states; },
+      calendarEventStatesFor: (userId, id, rows, keys) => { calls.push(["match", id, [...keys]]); return Object.fromEntries(rows.map((row) => [row.candidate_key, { status: row.status, details: {} }])); },
     },
+    "@/lib/calendar-suggestion": require("../src/lib/calendar-suggestion.ts"),
   });
   return { handler, calls };
 }
@@ -69,7 +93,7 @@ const post = (body, cookie = "gmail_session=s") => new NextRequest("https://mail
 
 test("returns what the cards show for analysed messages only, in one request", async () => {
   const analyses = new Map([["m1", { summary: "Share the prototype", reason: "Asked by the professor", keyPoints: [{ text: "quoted email" }], candidates: [{ title: "Review", date: "2026-11-26", startTime: "14:00" }] }]]);
-  const states = new Map([["m1", { k: { status: "saved", details: {} } }]]);
+  const states = new Map([["m1", [{ candidate_key: "k", status: "saved", details: {} }]]]);
   const { handler, calls } = route({ analyses, states });
   const response = await handler.POST(post({ ids: ["m1", "m2", "m1"] }));
   const data = await response.json();
@@ -80,7 +104,8 @@ test("returns what the cards show for analysed messages only, in one request", a
   assert.deepEqual(data.insights.m1.analysis, { summary: "Share the prototype", reason: "Asked by the professor" }); // no key points or other fields
   assert.equal(data.insights.m1.candidates[0].title, "Review");
   assert.equal(data.insights.m1.eventStates.k.status, "saved");
-  assert.deepEqual(calls, [["insights", 1, ["m1", "m2"]], ["states", 1, ["m1", "m2"]]]); // duplicates removed
+  // Duplicates removed; both reads run together, then each analysed message's events are matched by its candidate keys.
+  assert.deepEqual(calls, [["insights", 1, ["m1", "m2"]], ["states", 1, ["m1", "m2"]], ["match", "m1", ["2026-11-26:14:00:undefined"]]]);
 });
 
 test("signed out, bad input and unlinked sessions are answered without reading insights", async () => {

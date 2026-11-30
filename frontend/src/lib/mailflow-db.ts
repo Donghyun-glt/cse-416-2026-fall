@@ -277,17 +277,48 @@ export async function saveMessageInsight(input: { userId: number; gmailMessageId
 export type CalendarEventStatus = "pending" | "saved" | "dismissed";
 export type CalendarEventState = { status: CalendarEventStatus; details: Record<string, unknown> };
 
+/** Stored rows of one message's suggested events, as read from the database (keys are hashed). */
+export type StoredCalendarEventStates = readonly { candidate_key: string; status: CalendarEventStatus; details: unknown }[];
+
+/**
+ * A candidate key names a suggested event by its date, start time and kind, and by its title
+ * when two suggestions share those (see candidateKeys in calendar-suggestion.ts). That is email
+ * content, so the database holds only a keyed hash of it: one user's hash cannot be matched
+ * against another's, and it cannot be turned back into the date or title.
+ */
+export function storedCandidateKey(userId: number, gmailMessageId: string, candidateKey: string) {
+  return lookupToken(userId, `calendar_event_states.candidate_key:${gmailMessageId}`, candidateKey);
+}
+
+/**
+ * What the user last did with each of a message's suggested events, keyed by the (plain)
+ * candidate keys the caller computed from the message's analysis. Events with no stored
+ * row are absent. Rows written before keys were hashed still hold the key itself until
+ * scripts/hash-calendar-keys.mjs converts them, so those are matched as well.
+ */
+export function calendarEventStatesFor(userId: number, gmailMessageId: string, rows: StoredCalendarEventStates, candidateKeys: readonly string[]): Record<string, CalendarEventState> {
+  const byStoredKey = new Map(rows.map((row) => [row.candidate_key, row]));
+  const states: Record<string, CalendarEventState> = {};
+  for (const key of candidateKeys) {
+    const row = byStoredKey.get(storedCandidateKey(userId, gmailMessageId, key)) ?? byStoredKey.get(key);
+    if (!row) continue;
+    states[key] = {
+      status: row.status,
+      // Encrypted under the key as stored, like every other column's context.
+      details: (openJson(userId, `calendar_event_states.details:${gmailMessageId}:${row.candidate_key}`, row.details) ?? {}) as Record<string, unknown>,
+    };
+  }
+  return states;
+}
+
 /** Per suggested event of a message: what the user last did with it, keyed by candidate key. */
-export async function getCalendarEventStates(userId: number, gmailMessageId: string): Promise<Record<string, CalendarEventState>> {
-  const result = await query<{ candidate_key: string; status: CalendarEventStatus; details: Record<string, unknown> }>(`
+export async function getCalendarEventStates(userId: number, gmailMessageId: string, candidateKeys: readonly string[]): Promise<Record<string, CalendarEventState>> {
+  const result = await query<StoredCalendarEventStates[number]>(`
     SELECT candidate_key, status, details
     FROM calendar_event_states
     WHERE user_id = $1 AND gmail_message_id = $2
   `, [userId, gmailMessageId]);
-  return Object.fromEntries(result.rows.map((row) => [row.candidate_key, {
-    status: row.status,
-    details: (openJson(userId, `calendar_event_states.details:${gmailMessageId}:${row.candidate_key}`, row.details) ?? {}) as Record<string, unknown>,
-  }]));
+  return calendarEventStatesFor(userId, gmailMessageId, result.rows, candidateKeys);
 }
 
 /**
@@ -307,27 +338,25 @@ export async function getMessageInsights(userId: number, gmailMessageIds: readon
   return insights;
 }
 
-/** getCalendarEventStates for many messages in one query, keyed by message id. */
-export async function getCalendarEventStatesForMessages(userId: number, gmailMessageIds: readonly string[]): Promise<Map<string, Record<string, CalendarEventState>>> {
-  const states = new Map<string, Record<string, CalendarEventState>>();
+/**
+ * The stored event rows of many messages in one query, keyed by message id. They are read
+ * alongside the messages' analyses, then matched to the analyses' candidate keys with
+ * calendarEventStatesFor, so the Daily Briefing still needs a single round trip for both.
+ */
+export async function getCalendarEventStatesForMessages(userId: number, gmailMessageIds: readonly string[]): Promise<Map<string, StoredCalendarEventStates>> {
+  const states = new Map<string, StoredCalendarEventStates[number][]>();
   if (gmailMessageIds.length === 0) return states;
-  const result = await query<{ gmail_message_id: string; candidate_key: string; status: CalendarEventStatus; details: Record<string, unknown> }>(`
+  const result = await query<StoredCalendarEventStates[number] & { gmail_message_id: string }>(`
     SELECT gmail_message_id, candidate_key, status, details
     FROM calendar_event_states
     WHERE user_id = $1 AND gmail_message_id = ANY($2::text[])
   `, [userId, [...gmailMessageIds]]);
-  for (const row of result.rows) {
-    const forMessage = states.get(row.gmail_message_id) ?? {};
-    forMessage[row.candidate_key] = {
-      status: row.status,
-      details: (openJson(userId, `calendar_event_states.details:${row.gmail_message_id}:${row.candidate_key}`, row.details) ?? {}) as Record<string, unknown>,
-    };
-    states.set(row.gmail_message_id, forMessage);
-  }
+  for (const { gmail_message_id: id, ...row } of result.rows) states.set(id, [...states.get(id) ?? [], row]);
   return states;
 }
 
 export async function saveCalendarEventState(input: CalendarEventState & { userId: number; gmailMessageId: string; candidateKey: string }) {
+  const storedKey = storedCandidateKey(input.userId, input.gmailMessageId, input.candidateKey);
   await query(`
     INSERT INTO calendar_event_states (user_id, gmail_message_id, candidate_key, status, details, updated_at)
     VALUES ($1, $2, $3, $4, $5::jsonb, NOW())
@@ -335,7 +364,10 @@ export async function saveCalendarEventState(input: CalendarEventState & { userI
       status = EXCLUDED.status,
       details = EXCLUDED.details,
       updated_at = NOW()
-  `, [input.userId, input.gmailMessageId, input.candidateKey, input.status, sealJson(input.userId, `calendar_event_states.details:${input.gmailMessageId}:${input.candidateKey}`, input.details)]);
+  `, [input.userId, input.gmailMessageId, storedKey, input.status, sealJson(input.userId, `calendar_event_states.details:${input.gmailMessageId}:${storedKey}`, input.details)]);
+  // A row from before keys were hashed is replaced by the one just written, so the plain key goes.
+  await query("DELETE FROM calendar_event_states WHERE user_id = $1 AND gmail_message_id = $2 AND candidate_key = $3",
+    [input.userId, input.gmailMessageId, input.candidateKey]);
 }
 
 /** The "About you" details the user entered in Settings, or null if they never saved any. */
