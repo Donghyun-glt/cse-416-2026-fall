@@ -237,22 +237,79 @@ body {
   .glass-dock { background: var(--mail-header); }
 }
 
-/* Navigation rail: a small playful motion on hover, skipped for reduced motion. */
-@keyframes rail-pulse { 40% { transform: scale(1.14); } 70% { transform: scale(0.96); } }
-@keyframes rail-lift { 45% { transform: translateY(-2px); } 75% { transform: translateY(1px); } }
-@keyframes rail-turn { 40% { transform: rotate(-7deg) scale(0.94); } 70% { transform: rotate(3deg) scale(1.05); } }
-@keyframes rail-write { 35% { transform: translate(-2px, 2px) rotate(-7deg); } 70% { transform: translate(1px, -1px) rotate(3deg); } }
-.rail-button:hover .rail-icon-pulse { animation: rail-pulse 0.7s ease; }
-.rail-button:hover .rail-icon-lift { animation: rail-lift 0.65s ease; }
-.rail-button:hover .rail-icon-turn { animation: rail-turn 0.7s ease; }
-.rail-button:hover .rail-icon-write { animation: rail-write 0.65s ease; }
+/* Navigation rail: each icon acts out its page on hover, skipped for reduced motion. */
+/* Daily Briefing: the sun sets and rises again. */
+@keyframes rail-sunrise { 35% { transform: translateY(6px); opacity: 0.25; } 75% { transform: translateY(-2px); opacity: 1; } }
+/* Summary: the clipboard spins round like a card. */
+@keyframes rail-flip { to { transform: perspective(80px) rotateY(360deg); } }
+/* Calendar: a page flips over the top binding. */
+@keyframes rail-page-turn { to { transform: perspective(80px) rotateX(-360deg); } }
+/* Inbox: mail drops in and the tray gives a little. */
+@keyframes rail-drop { 25% { transform: translateY(-5px); } 50% { transform: translateY(1px) scale(1.14, 0.84); } 72% { transform: translateY(-1px) scale(0.96, 1.05); } }
+/* Starred: the star spins and twinkles. */
+@keyframes rail-spin { 60% { transform: rotate(216deg) scale(1.22); } to { transform: rotate(360deg); } }
+/* Sent: the plane flies off to the top right, out of the button, and comes back in from the bottom left. */
+@keyframes rail-fly {
+  38% { transform: translate(30px, -30px) scale(0.8); opacity: 0; }
+  39% { transform: translate(-30px, 30px) scale(0.8); opacity: 0; }
+  78% { transform: translate(1px, -1px); opacity: 1; }
+}
+/* Drafts: the page lifts from its corner as if being picked up. */
+@keyframes rail-peel { 40% { transform: rotate(-12deg) translate(-1px, -3px); } 70% { transform: rotate(4deg); } }
+/* All Emails: the envelope squashes and stretches like a stuffed letter. */
+@keyframes rail-rubber { 30% { transform: scale(1.22, 0.78); } 45% { transform: scale(0.82, 1.18); } 62% { transform: scale(1.1, 0.9); } 78% { transform: scale(0.97, 1.03); } }
+/* Spam: the warning sign rings like an alarm. */
+@keyframes rail-alarm { 10%, 30%, 50%, 70% { transform: rotate(-13deg); } 20%, 40%, 60%, 80% { transform: rotate(13deg); } }
+/* Trash: the lid flips open and shuts. */
+@keyframes rail-lid { 30%, 62% { transform: translateY(-1.5px) rotate(-28deg); } 80% { transform: rotate(4deg); } }
+/* Compose: the pencil scribbles a line. */
+@keyframes rail-scribble {
+  15% { transform: translate(-3px, 2px) rotate(-8deg); } 30% { transform: translate(1px, -1px) rotate(4deg); }
+  45% { transform: translate(-1px, 2px) rotate(-8deg); } 60% { transform: translate(3px, -1px) rotate(4deg); } 80% { transform: translate(1px, 0) rotate(-2deg); }
+}
+.rail-button:hover .rail-icon-sunrise { animation: rail-sunrise 0.8s ease; }
+.rail-button:hover .rail-icon-flip { animation: rail-flip 0.8s ease-in-out; }
+.rail-icon-page-turn { transform-origin: 50% 15%; }
+.rail-button:hover .rail-icon-page-turn { animation: rail-page-turn 0.85s ease-in-out; }
+.rail-icon-drop { transform-origin: 50% 100%; }
+.rail-button:hover .rail-icon-drop { animation: rail-drop 0.7s ease; }
+.rail-button:hover .rail-icon-spin { animation: rail-spin 0.8s ease; }
+.rail-button:hover .rail-icon-fly { animation: rail-fly 1.1s cubic-bezier(0.45, 0, 0.25, 1); }
+.rail-icon-peel { transform-origin: 20% 100%; }
+.rail-button:hover .rail-icon-peel { animation: rail-peel 0.75s ease; }
+.rail-button:hover .rail-icon-rubber { animation: rail-rubber 0.8s ease; }
+.rail-icon-alarm { transform-origin: 50% 85%; }
+.rail-button:hover .rail-icon-alarm { animation: rail-alarm 0.7s ease-in-out; }
+.rail-trash-lid { transform-box: fill-box; transform-origin: 0% 100%; }
+.rail-button:hover .rail-icon-lid .rail-trash-lid { animation: rail-lid 0.8s ease; }
+.rail-button:hover .rail-icon-scribble { animation: rail-scribble 0.8s ease-in-out; }
 @media (prefers-reduced-motion: reduce) {
-  .rail-button:hover [class*="rail-icon-"] { animation: none; }
+  .rail-button:hover [class*="rail-icon-"], .rail-button:hover .rail-trash-lid { animation: none; }
 }
 
 button,
 a {
   -webkit-tap-highlight-color: transparent;
+}
+
+/* Everything clickable shows the hand cursor (Tailwind's reset leaves buttons with the arrow).
+   In the base layer, so a utility such as cursor-default on one element still wins. */
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  select:not(:disabled),
+  summary,
+  input[type="checkbox"]:not(:disabled),
+  input[type="radio"]:not(:disabled),
+  input[type="range"]:not(:disabled),
+  input[type="file"]:not(:disabled) {
+    cursor: pointer;
+  }
+  button:disabled,
+  select:disabled,
+  input:disabled {
+    cursor: not-allowed;
+  }
 }
 
 button:focus-visible,
