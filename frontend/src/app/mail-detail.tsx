@@ -518,6 +518,16 @@ export function MailDetail({ message, myEmail, deleting, error, position, total,
   const recipients = useMemo(() => [...splitAddresses(message.to), ...splitAddresses(message.cc)], [message.cc, message.to]);
   const me = myEmail.toLowerCase();
   const otherRecipients = recipients.filter((recipient) => !recipient.toLowerCase().includes(me || "\u0000"));
+  // The toolbar blends into the page until the message scrolls under it; only then does it get a backing.
+  const toolbarSentinel = useRef<HTMLDivElement>(null);
+  const [toolbarStuck, setToolbarStuck] = useState(false);
+  useEffect(() => {
+    const sentinel = toolbarSentinel.current;
+    if (!sentinel) return;
+    const observer = new IntersectionObserver(([entry]) => setToolbarStuck(!entry.isIntersecting));
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, []);
   const canReplyAll = !message.draft && otherRecipients.length > 0;
 
   const [composeMode, setComposeMode] = useState<ComposeMode | null>(null);
@@ -1050,7 +1060,8 @@ export function MailDetail({ message, myEmail, deleting, error, position, total,
       onMouseDownCapture={(event) => { if (settling && event.detail > 1) event.preventDefault(); }}>
       {/* ---------- Top action toolbar ---------- */}
       {/* The message scrolls under this bar, so it keeps a page-coloured backing to stay readable. */}
-      <div className="sticky top-0 z-20 mb-6 flex h-12 shrink-0 items-center border-b border-mail-line bg-background/85 pr-1 backdrop-blur-md max-sm:-mx-[clamp(14px,5vw,80px)] max-sm:-mt-4 max-sm:mb-4 max-sm:h-[calc(56px+env(safe-area-inset-top))] max-sm:bg-mail-header max-sm:px-2 max-sm:pt-[env(safe-area-inset-top)] max-sm:backdrop-blur-xl">
+      <div ref={toolbarSentinel} aria-hidden="true" className="h-px" />
+      <div className={`sticky top-0 z-20 mb-6 -mt-px flex h-12 shrink-0 items-center border-b pr-1 transition-[background-color,border-color,backdrop-filter] duration-200 ${toolbarStuck ? "border-mail-line bg-background/85 backdrop-blur-md" : "border-transparent bg-transparent"} max-sm:border-mail-line max-sm:-mx-[clamp(14px,5vw,80px)] max-sm:-mt-4 max-sm:mb-4 max-sm:h-[calc(56px+env(safe-area-inset-top))] max-sm:bg-mail-header max-sm:px-2 max-sm:pt-[env(safe-area-inset-top)] max-sm:backdrop-blur-xl`}>
         <button type="button" onClick={onBack} className={`${textButton} shrink-0`}><span aria-hidden="true">←</span><span className="hidden sm:inline">{backLabel}</span><span className="sm:hidden">Back</span></button>
         <span className="ml-3 flex items-center border-l border-mail-line pl-2">
           {onArchive && <ToolbarButton icon="archive" label="Archive" onClick={onArchive} />}
