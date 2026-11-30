@@ -15,6 +15,7 @@ import { comparePriority, type Priority } from "@/lib/mail-priority";
 import { MailDetail, formatSender, initials, type Mail, type SavedDraft } from "./mail-detail";
 import { SearchBar, matchesSummarySearch } from "./search-bar";
 import { Avatar, SectionHead, chip, panel, panelPad, primaryButton, textButton } from "./ui";
+import { stuckBacking, useStuck } from "./use-stuck";
 
 type MailResponse = { connected?: boolean; pending?: string[]; messages?: Mail[]; error?: string; nextPageToken?: string; resultSizeEstimate?: number; historyId?: string };
 
@@ -192,6 +193,8 @@ export function MailClient({ initialConnected, initialTheme, loginError }: {
   const [nextPageToken, setNextPageToken] = useState<string | null>(null);
   const [resultSizeEstimate, setResultSizeEstimate] = useState(0);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  // The Select bar blends into the page until the list scrolls under it.
+  const [selectBarSentinel, selectBarStuck] = useStuck();
   const requestRef = useRef<AbortController | null>(null);
   // Lists already loaded in this tab, so going back to a mailbox shows it at once while a fresh
   // copy loads in the background. Keyed by everything that changes what Gmail returns.
@@ -981,7 +984,8 @@ export function MailClient({ initialConnected, initialTheme, loginError }: {
                         : [archive, spam, trash, readState];
               };
               return <>
-                <div className="sticky top-0 z-20 flex h-12 items-center justify-between border-b border-mail-line bg-background/85 px-2 backdrop-blur-md max-sm:hidden">
+                <div ref={selectBarSentinel} aria-hidden="true" className="h-px max-sm:hidden" />
+                <div className={`sticky top-0 z-20 -mt-px flex h-12 items-center justify-between border-b px-2 transition-[background-color,border-color,backdrop-filter] duration-200 max-sm:hidden ${stuckBacking(selectBarStuck)}`}>
                   <div className="flex items-center gap-2"><label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-mail-muted"><input type="checkbox" checked={allChecked} onChange={toggleAllSelections} aria-label="Select all messages on this page" className="h-4 w-4 cursor-pointer accent-[#5944d8]" /><span className="hidden sm:inline">Select</span></label>
                     {selectedIds.size > 0 && <span className="ml-2 flex items-center gap-0.5"><span className="mr-1 whitespace-nowrap text-xs font-semibold text-mail-accent">{selectedIds.size} selected</span>{actionsFor(false)}</span>}</div>
                   <div className="flex items-center gap-1"><button type="button" onClick={goToPreviousPage} disabled={allPageIndex === 0} aria-label="Previous page" className="flex h-9 w-9 items-center justify-center rounded-full text-xl text-mail-secondary transition hover:bg-mail-muted-surface disabled:cursor-not-allowed disabled:opacity-30">‹</button><button type="button" onClick={goToNextPage} disabled={!nextPageToken} aria-label="Next page" className="flex h-9 w-9 items-center justify-center rounded-full text-xl text-mail-secondary transition hover:bg-mail-muted-surface disabled:cursor-not-allowed disabled:opacity-30">›</button></div>
@@ -1009,7 +1013,7 @@ export function MailClient({ initialConnected, initialTheme, loginError }: {
               // Opened mail sits on a gray row, as in Gmail. On phones a selected row shows the selection tint instead.
               const readRow = message.unread ? "" : `bg-mail-read-surface text-mail-read-text [--mail-muted:var(--mail-read-muted)] ${selected ? "max-sm:bg-transparent" : ""}`;
               return <article key={message.id} className={`select-none border-b border-mail-line last:border-b-0 ${selected ? "max-sm:bg-mail-accent-tint/50" : ""}`} onMouseDown={(event) => { if (event.detail > 1) event.preventDefault(); }}>
-                <div className={`flex items-center gap-1.5 rounded-xl px-2 py-[13px] transition hover:bg-mail-surface max-sm:gap-3 max-sm:px-1 max-sm:py-3 sm:gap-2 ${readRow}`}>
+                <div className={`flex items-center gap-1.5 px-2 py-[13px] transition hover:bg-mail-surface max-sm:gap-3 max-sm:px-1 max-sm:py-3 sm:gap-2 ${readRow}`}>
                   <input type="checkbox" checked={selected} onChange={() => toggleSelection(message.id)} aria-label={`Select ${message.subject}`} className="h-4 w-4 shrink-0 cursor-pointer accent-[#5944d8] max-sm:hidden" />
                   {/* Phones: tapping the avatar selects the row (a checkbox is too small for a finger). */}
                   <button type="button" onClick={() => toggleSelection(message.id)} aria-pressed={selected} aria-label={`Select ${message.subject}`} className="shrink-0 self-start sm:hidden">
@@ -1070,7 +1074,7 @@ export function MailClient({ initialConnected, initialTheme, loginError }: {
           window.setTimeout(() => setNotice(""), 4000);
           if (view === "sent" || view === "drafts") void loadMessages(view, false, allPageTokens[allPageIndex]);
         }} />}
-      {notice && <p role="status" className="fixed bottom-20 left-4 z-50 max-sm:bottom-[calc(84px+env(safe-area-inset-bottom))] rounded-[10px] border border-mail-line bg-mail-success-tint px-4 py-3 text-[13px] font-semibold text-mail-success shadow-[0_8px_24px_rgba(39,37,32,0.12)] sm:bottom-[100px] sm:left-6">{notice}</p>}
+      {notice && <p role="status" className="fixed bottom-20 left-1/2 z-50 w-max max-w-[calc(100vw-32px)] -translate-x-1/2 max-sm:bottom-[calc(84px+env(safe-area-inset-bottom))] rounded-[10px] border border-mail-line bg-mail-success-tint px-4 py-3 text-[13px] font-semibold text-mail-success shadow-[0_8px_24px_rgba(39,37,32,0.12)] sm:bottom-[100px]">{notice}</p>}
     </main>
   );
 }

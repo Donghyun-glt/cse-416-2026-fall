@@ -114,8 +114,10 @@ export async function POST(
   } catch (error) {
     if (error instanceof GeminiError) {
       console.error("Gemini reply draft failed", error.code, error.message);
-      const status = error.code === "rate_limited" ? 429 : error.code === "not_configured" ? 503 : 502;
-      return NextResponse.json({ error: `ai_${error.code}`, detail: `${error.message} (model: ${geminiModel()})` }, { status });
+      const status = error.code === "rate_limited" ? 429 : error.code === "not_configured" ? 503 : error.retryable ? 503 : 502;
+      // Retry-After lets the composer's "Write with AI" quietly try again, as Compose does.
+      const retryAfter = error.code === "rate_limited" ? "15" : error.retryable ? "5" : undefined;
+      return NextResponse.json({ error: error.retryable && error.code !== "rate_limited" ? "ai_unavailable" : `ai_${error.code}`, detail: `${error.message} (model: ${geminiModel()})` }, { status, headers: retryAfter ? { "Retry-After": retryAfter } : undefined });
     }
     console.error("Gemini reply draft failed", error);
     return NextResponse.json({ error: "ai_request_failed" }, { status: 502 });

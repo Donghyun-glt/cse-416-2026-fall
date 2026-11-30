@@ -10,6 +10,10 @@ import { initials } from "@/lib/initials";
 import { Avatar, Eyebrow, field, primaryButton, secondaryButton, textButton } from "./ui";
 import { RefractionFilter, refractionStyle, useEdgeRefraction } from "./liquid-glass";
 import { COMPOSER_FONTS, EDITOR_CONTENT_CLASS, FormatToolbar } from "./format-toolbar";
+import { draftTextToHtml } from "@/lib/compose-draft";
+import { fetchWithRetry } from "@/lib/retry-fetch";
+import { stuckBacking, useStuck } from "./use-stuck";
+import { AI_ATTEMPTS, AI_MAX_WAIT_SECONDS, AiWriteButton, AiWritePanel, aiWriteErrors, useAiWriter } from "./ai-write-panel";
 
 /** A message's place on the Summary tab, decided separately from its priority label. */
 /** `dueIsEvent`: the date is the day of an event the email mentions, not a deadline for the task. */
@@ -84,6 +88,7 @@ function looksAutomated(from: string, unsubscribeUrl: string) {
 const aiErrorMessage: Record<string, string> = {
   ai_not_configured: "AI drafting is not configured on this server (GEMINI_API_KEY missing).",
   ai_rate_limited: "AI is busy right now. Wait a few seconds and try again.",
+  ai_unavailable: "AI is overloaded right now (Gemini is turning requests away). Try again in a minute.",
   gmail_fetch_failed: "Could not load the original message for the AI draft.",
 };
 
@@ -627,15 +632,7 @@ export function MailDetail({ message, myEmail, deleting, error, position, total,
   const me = myEmail.toLowerCase();
   const otherRecipients = recipients.filter((recipient) => !recipient.toLowerCase().includes(me || "\u0000"));
   // The toolbar blends into the page until the message scrolls under it; only then does it get a backing.
-  const toolbarSentinel = useRef<HTMLDivElement>(null);
-  const [toolbarStuck, setToolbarStuck] = useState(false);
-  useEffect(() => {
-    const sentinel = toolbarSentinel.current;
-    if (!sentinel) return;
-    const observer = new IntersectionObserver(([entry]) => setToolbarStuck(!entry.isIntersecting));
-    observer.observe(sentinel);
-    return () => observer.disconnect();
-  }, []);
+  const [toolbarSentinel, toolbarStuck] = useStuck();
   const canReplyAll = !message.draft && otherRecipients.length > 0;
 
   const [composeMode, setComposeMode] = useState<ComposeMode | null>(null);
@@ -643,7 +640,10 @@ export function MailDetail({ message, myEmail, deleting, error, position, total,
   const [body, setBody] = useState("");
   const [sending, setSending] = useState(false);
   const [composeError, setComposeError] = useState<string | null>(null);
-  const sentByMe = Boolean(myEmail) && senderAddress(message.from).toLowerCase() === myEmail.toLowerCase();
+  // Mail the user sent to themselves is also mail they received, so it gets the AI panel
+  // like any other incoming message; only mail sent to other people counts as sent.
+  const addressedToMe = Boolean(me) && recipients.some((recipient) => senderAddress(recipient).toLowerCase() === me);
+  const sentByMe = Boolean(myEmail) && senderAddress(message.from).toLowerCase() === me && !addressedToMe;
   const automated = looksAutomated(message.from, message.unsubscribeUrl);
   // Messages the user sent get no AI panel at all (nothing to reply to).
   const showAiPanel = !message.draft && !sentByMe;
@@ -754,6 +754,30 @@ export function MailDetail({ message, myEmail, deleting, error, position, total,
     // Formatting can change without the text changing, so autosave follows this counter too.
     setRevision((current) => current + 1);
   };
+  // ----- Write with AI (reply / reply all) -----
+  // Same panel as the Compose window. The server reads the original message, so the AI
+  // answers it; with text already in the editor, the request revises that text instead.
+  const replyAi = useAiWriter({
+    write: async ({ instructions, tone, length, signal, onRetry }) => {
+      const currentDraft = (composerRef.current?.innerText ?? "").replace(/\u00a0/g, " ").replace(/\u200b/g, "").trim();
+      const response = await fetchWithRetry(`/api/gmail/messages/${encodeURIComponent(message.id)}/reply-draft`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        // regenerate: every click asks the AI again, as in the Compose window.
+        body: JSON.stringify({ instructions, tone, length, regenerate: true, ...(currentDraft ? { currentDraft } : {}) }),
+        signal,
+      }, { attempts: AI_ATTEMPTS, maxWaitSeconds: AI_MAX_WAIT_SECONDS, onRetry });
+      const data = await response.json().catch(() => ({})) as { draft?: string; error?: string };
+      if (!response.ok || !data.draft) throw new Error(aiWriteErrors[data.error ?? ""] ?? "AI could not write a reply. Try again.");
+      if (composerRef.current) composerRef.current.innerHTML = draftTextToHtml(data.draft);
+      syncComposer();
+    },
+    snapshot: () => composerRef.current?.innerHTML ?? "",
+    restore: (html) => {
+      if (composerRef.current) composerRef.current.innerHTML = html;
+      syncComposer();
+    },
+  });
   const addFiles = (list: FileList | null) => {
     if (!list || list.length === 0) return;
     const next = [...files];
@@ -1169,7 +1193,7 @@ export function MailDetail({ message, myEmail, deleting, error, position, total,
       {/* ---------- Top action toolbar ---------- */}
       {/* The message scrolls under this bar, so it keeps a page-coloured backing to stay readable. */}
       <div ref={toolbarSentinel} aria-hidden="true" className="h-px" />
-      <div className={`sticky top-0 z-20 mb-6 -mt-px flex h-12 shrink-0 items-center border-b pr-1 transition-[background-color,border-color,backdrop-filter] duration-200 ${toolbarStuck ? "border-mail-line bg-background/85 backdrop-blur-md" : "border-transparent bg-transparent"} max-sm:border-mail-line max-sm:-mx-[clamp(14px,5vw,80px)] max-sm:-mt-4 max-sm:mb-4 max-sm:h-[calc(56px+env(safe-area-inset-top))] max-sm:bg-mail-header max-sm:px-2 max-sm:pt-[env(safe-area-inset-top)] max-sm:backdrop-blur-xl`}>
+      <div className={`sticky top-0 z-20 mb-6 -mt-px flex h-12 shrink-0 items-center border-b pr-1 transition-[background-color,border-color,backdrop-filter] duration-200 ${stuckBacking(toolbarStuck)} max-sm:border-mail-line max-sm:-mx-[clamp(14px,5vw,80px)] max-sm:-mt-4 max-sm:mb-4 max-sm:h-[calc(56px+env(safe-area-inset-top))] max-sm:bg-mail-header max-sm:px-2 max-sm:pt-[env(safe-area-inset-top)] max-sm:backdrop-blur-xl`}>
         <button type="button" onClick={onBack} className={`${textButton} shrink-0`}><span aria-hidden="true">←</span><span className="hidden sm:inline">{backLabel}</span><span className="sm:hidden">Back</span></button>
         <span className="ml-3 flex items-center border-l border-mail-line pl-2">
           {onArchive && <ToolbarButton icon="archive" label="Archive" onClick={onArchive} />}
@@ -1325,6 +1349,12 @@ export function MailDetail({ message, myEmail, deleting, error, position, total,
                 )}
               </div>
 
+              {composeMode !== "forward" && (
+                <AiWritePanel ai={replyAi} hasDraft={Boolean(body.trim())} maxLength={500} className="mt-1 border-y border-mail-line"
+                  revisePlaceholder="How should AI change this reply? e.g. make it shorter, write it in English"
+                  emptyPlaceholder="What should your reply say? e.g. say yes and ask for the meeting link" />
+              )}
+
               <div ref={composerRef} contentEditable suppressContentEditableWarning role="textbox" aria-multiline="true" aria-label="Message body"
                 data-placeholder={composeMode === "forward" ? "Add a message…" : "Write your reply…"}
                 onInput={syncComposer}
@@ -1378,6 +1408,7 @@ export function MailDetail({ message, myEmail, deleting, error, position, total,
                 <button type="button" onClick={() => void sendMessage()} disabled={!canSend} className={`${primaryButton} h-9 px-6 py-0`}>{sending ? "Sending…" : "Send"}</button>
                 <input ref={fileInputRef} type="file" multiple hidden onChange={(event) => addFiles(event.target.files)} />
                 <ToolbarButton icon="attach" label="Attach files" onClick={() => fileInputRef.current?.click()} />
+                {composeMode !== "forward" && <AiWriteButton ai={replyAi} />}
                 <span className="hidden text-xs text-mail-muted sm:inline">Ctrl + Enter to send</span>
                 <span className={`text-xs ${draftStatus === "error" ? "text-mail-danger" : "text-mail-secondary"}`} role="status">
                   {draftStatus === "saving" ? "Saving draft…" : draftStatus === "saved" ? "Saved to Drafts" : draftStatus === "error" ? "Draft not saved. Retrying when you type." : ""}
@@ -1540,7 +1571,7 @@ export function MailDetail({ message, myEmail, deleting, error, position, total,
       )}
 
       {toast && (
-        <div role="status" className="fixed bottom-20 left-4 z-50 max-sm:bottom-[calc(84px+env(safe-area-inset-bottom))] flex items-center gap-6 rounded-[10px] border border-mail-line bg-mail-surface px-4 py-3 text-[13px] font-semibold text-foreground shadow-[0_8px_24px_rgba(39,37,32,0.14)] sm:bottom-[100px] sm:left-6">
+        <div role="status" className="fixed bottom-20 left-1/2 z-50 w-max max-w-[calc(100vw-32px)] -translate-x-1/2 max-sm:bottom-[calc(84px+env(safe-area-inset-bottom))] flex items-center gap-6 rounded-[10px] border border-mail-line bg-mail-surface px-4 py-3 text-[13px] font-semibold text-foreground shadow-[0_8px_24px_rgba(39,37,32,0.14)] sm:bottom-[100px]">
           {toast}
           <button type="button" onClick={() => setToast(null)} aria-label="Dismiss" className="text-mail-muted hover:text-foreground"><GIcon name="close" className="h-4 w-4" /></button>
         </div>

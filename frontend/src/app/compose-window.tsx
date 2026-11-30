@@ -3,11 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { draftTextToHtml } from "@/lib/compose-draft";
 import { fetchWithRetry } from "@/lib/retry-fetch";
-import type { ReplyLength, ReplyTone } from "@/lib/reply-draft";
-import { chip, primaryButton } from "./ui";
+import { primaryButton } from "./ui";
 import { GIcon, MAX_ATTACHMENT_BYTES, ToolbarButton, formatBytes } from "./mail-detail";
 import { COMPOSER_FONTS, EDITOR_CONTENT_CLASS, FormatToolbar } from "./format-toolbar";
 import { RecipientInput, loadContacts, rememberRecipients } from "./recipient-input";
+import { AI_ATTEMPTS, AI_MAX_WAIT_SECONDS, AiWriteButton, AiWritePanel, aiWriteErrors, useAiWriter } from "./ai-write-panel";
 
 /** A draft of a new message as returned by GET /api/gmail/compose/draft. */
 export type ComposeDraft = { draftId: string; to: string; cc: string; bcc: string; subject: string; html: string; attachments: { filename: string; mimeType: string; size: number; downloadUrl: string }[] };
@@ -19,19 +19,6 @@ const sendErrors: Record<string, string> = {
   gmail_send_failed: "Gmail could not send the message. Try again.",
 };
 type Fields = { to: string; cc: string; bcc: string; subject: string; files: File[] };
-
-// The same three tone and length steps as the AI reply panel in the message view.
-const AI_TONES: [ReplyTone, string][] = [["friendly", "Casual"], ["professional", "Polite"], ["formal", "Formal"]];
-const AI_LENGTHS: [ReplyLength, string][] = [["short", "Short"], ["medium", "Medium"], ["long", "Detailed"]];
-// Gemini is often briefly overloaded; the window quietly tries again a few times first.
-const AI_ATTEMPTS = 3;
-const AI_MAX_WAIT_SECONDS = 8;
-const aiErrors: Record<string, string> = {
-  ai_rate_limited: "AI is busy right now. Try again in a moment.",
-  ai_unavailable: "AI is overloaded right now (Gemini is turning requests away). Try again in a minute.",
-  ai_not_configured: "AI drafting is not configured on this server.",
-  ai_empty_response: "AI did not return a draft. Try rephrasing your request.",
-};
 
 /**
  * Gmail-style floating "New Message" window. It lives beside the mailbox, so it stays
@@ -64,22 +51,8 @@ export function ComposeWindow({ initial, onClose, onSent, closeRequest = 0, send
   const editorRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // ----- Write with AI -----
-  // The user describes the email; AI fills in the subject and body for them to review.
-  // With text already in the editor, the request revises that text instead.
-  const [aiOpen, setAiOpen] = useState(false);
-  const [aiRequest, setAiRequest] = useState("");
-  const [aiTone, setAiTone] = useState<ReplyTone>("professional");
-  const [aiLength, setAiLength] = useState<ReplyLength>("medium");
-  const [aiBusy, setAiBusy] = useState(false);
-  const [aiError, setAiError] = useState("");
-  const [aiRetry, setAiRetry] = useState(""); // "AI is busy. Trying again (2 of 3)…" while waiting.
-  const aiAbort = useRef<AbortController | null>(null);
   // Start loading recipient suggestions as soon as the window opens, before the first keystroke.
   useEffect(() => { void loadContacts(); }, []);
-  // Closing the window stops a request that is still running or waiting to retry.
-  useEffect(() => () => aiAbort.current?.abort(), []);
-  const [aiUndo, setAiUndo] = useState<{ subject: string; html: string } | null>(null);
 
   // ----- Draft autosave -----
   const draftIdRef = useRef(initial?.draftId ?? "");
@@ -150,48 +123,30 @@ export function ComposeWindow({ initial, onClose, onSent, closeRequest = 0, send
   useEffect(() => () => { if (!closed.current) void saveDraft(); }, [saveDraft]);
 
   const syncBody = () => { setBody(editorRef.current?.innerText ?? ""); setRevision((value) => value + 1); };
-  const writeWithAi = async () => {
-    const instructions = aiRequest.trim();
-    if (!instructions || aiBusy) return;
-    setAiBusy(true);
-    setAiError("");
-    setAiRetry("");
-    const controller = new AbortController();
-    aiAbort.current = controller;
-    try {
+  // ----- Write with AI -----
+  // The user describes the email; AI fills in the subject and body for them to review.
+  // With text already in the editor, the request revises that text instead.
+  const ai = useAiWriter({
+    write: async ({ instructions, tone, length, signal, onRetry }) => {
       const response = await fetchWithRetry("/api/gmail/compose/ai-draft", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ instructions, tone: aiTone, length: aiLength, to: [to, cc].filter((value) => value.trim()).join(", "), subject, currentBody: (editorRef.current?.innerText ?? "").replace(/\u200b/g, "").trim(), senderName }),
-        signal: controller.signal,
-      }, {
-        attempts: AI_ATTEMPTS,
-        maxWaitSeconds: AI_MAX_WAIT_SECONDS,
-        onRetry: (next) => setAiRetry(`AI is busy. Trying again (${next} of ${AI_ATTEMPTS})…`),
-      });
+        body: JSON.stringify({ instructions, tone, length, to: [to, cc].filter((value) => value.trim()).join(", "), subject, currentBody: (editorRef.current?.innerText ?? "").replace(/\u200b/g, "").trim(), senderName }),
+        signal,
+      }, { attempts: AI_ATTEMPTS, maxWaitSeconds: AI_MAX_WAIT_SECONDS, onRetry });
       const data = await response.json().catch(() => ({})) as { subject?: string; body?: string; error?: string };
-      if (!response.ok || !data.body) throw new Error(aiErrors[data.error ?? ""] ?? "AI could not write a draft. Try again.");
-      setAiUndo({ subject, html: editorRef.current?.innerHTML ?? "" });
+      if (!response.ok || !data.body) throw new Error(aiWriteErrors[data.error ?? ""] ?? "AI could not write a draft. Try again.");
       if (data.subject) setSubject(data.subject);
       if (editorRef.current) editorRef.current.innerHTML = draftTextToHtml(data.body);
       syncBody();
-      setAiRequest(""); // The next request revises this draft ("make it shorter").
-    } catch (cause) {
-      if (!controller.signal.aborted) setAiError(cause instanceof Error ? cause.message : "AI could not write a draft. Try again.");
-    } finally {
-      if (aiAbort.current === controller) aiAbort.current = null;
-      setAiBusy(false);
-      setAiRetry("");
-    }
-  };
-  const cancelAi = () => aiAbort.current?.abort();
-  const undoAi = () => {
-    if (!aiUndo) return;
-    setSubject(aiUndo.subject);
-    if (editorRef.current) editorRef.current.innerHTML = aiUndo.html;
-    syncBody();
-    setAiUndo(null);
-  };
+    },
+    snapshot: () => ({ subject, html: editorRef.current?.innerHTML ?? "" }),
+    restore: (before) => {
+      setSubject(before.subject);
+      if (editorRef.current) editorRef.current.innerHTML = before.html;
+      syncBody();
+    },
+  });
   const addFiles = (list: FileList | null) => {
     if (!list || list.length === 0) return;
     const next = [...files];
@@ -273,37 +228,9 @@ export function ComposeWindow({ initial, onClose, onSent, closeRequest = 0, send
         </>}
         <label className={row}><input value={subject} onChange={(event) => setSubject(event.target.value)} maxLength={500} aria-label="Subject" placeholder="Subject" className={input} /></label>
 
-        {aiOpen && (
-          <div className="border-b border-mail-line bg-gradient-to-b from-mail-accent-tint/70 to-transparent px-4 py-3" role="group" aria-label="Write with AI">
-            <div className="mb-2 flex items-center justify-between">
-              <span className="text-[11px] font-extrabold uppercase tracking-[0.12em] text-mail-accent">✦ Write with AI</span>
-              <button type="button" onClick={() => { cancelAi(); setAiOpen(false); }} aria-label="Close Write with AI" className="flex h-6 w-6 items-center justify-center rounded-full text-mail-secondary hover:bg-mail-hover"><GIcon name="close" className="h-3.5 w-3.5" /></button>
-            </div>
-            <textarea value={aiRequest} onChange={(event) => setAiRequest(event.target.value)} rows={2} maxLength={1000} disabled={aiBusy} autoFocus
-              onKeyDown={(event) => { if ((event.ctrlKey || event.metaKey) && event.key === "Enter") { event.preventDefault(); void writeWithAi(); } }}
-              aria-label="What should this email say?"
-              placeholder={body.trim() ? "How should AI change this draft? e.g. make it shorter, write it in English" : "What should this email say? e.g. ask Professor Kim to move our meeting to Friday"}
-              className="block w-full resize-none rounded-[10px] border border-mail-line bg-mail-surface px-3 py-2 text-[13px] leading-5 text-foreground outline-none placeholder:text-mail-muted focus:border-mail-accent-line focus:ring-2 focus:ring-mail-accent/20 disabled:opacity-60" />
-            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
-              <span className="flex items-center gap-1" role="radiogroup" aria-label="Tone">
-                {AI_TONES.map(([value, label]) => <button key={value} type="button" role="radio" aria-checked={aiTone === value} onClick={() => setAiTone(value)} className={`${chip(aiTone === value)} h-7 px-2.5`}>{label}</button>)}
-              </span>
-              <span className="flex items-center gap-1" role="radiogroup" aria-label="Length">
-                {AI_LENGTHS.map(([value, label]) => <button key={value} type="button" role="radio" aria-checked={aiLength === value} onClick={() => setAiLength(value)} className={`${chip(aiLength === value)} h-7 px-2.5`}>{label}</button>)}
-              </span>
-              <span className="ml-auto flex items-center gap-2">
-                {aiUndo && !aiBusy && <button type="button" onClick={undoAi} className="text-xs font-bold text-mail-secondary underline-offset-2 hover:underline">Undo</button>}
-                {aiBusy && <button type="button" onClick={cancelAi} className="text-xs font-bold text-mail-secondary underline-offset-2 hover:underline">Cancel</button>}
-                <button type="button" onClick={() => void writeWithAi()} disabled={!aiRequest.trim() || aiBusy} className={`${primaryButton} h-8 px-3 py-0 text-xs`}>
-                  {aiBusy ? "Writing…" : body.trim() ? "✦ Revise" : "✦ Write draft"}
-                </button>
-              </span>
-            </div>
-            {aiRetry && <p role="status" className="mt-2 text-xs text-mail-accent">{aiRetry}</p>}
-            {aiError && <p role="alert" className="mt-2 text-xs text-mail-danger">{aiError}</p>}
-            {aiUndo && !aiError && !aiBusy && <p role="status" className="mt-2 text-xs text-mail-muted">AI wrote this draft. Check it before you send.</p>}
-          </div>
-        )}
+        <AiWritePanel ai={ai} hasDraft={Boolean(body.trim())} className="border-b border-mail-line"
+          revisePlaceholder="How should AI change this draft? e.g. make it shorter, write it in English"
+          emptyPlaceholder="What should this email say? e.g. ask Professor Kim to move our meeting to Friday" />
 
         <div ref={editorRef} contentEditable suppressContentEditableWarning role="textbox" aria-multiline="true" aria-label="Message body"
           onInput={syncBody}
@@ -337,10 +264,7 @@ export function ComposeWindow({ initial, onClose, onSent, closeRequest = 0, send
           <button type="button" onClick={() => void send()} disabled={!canSend} className={`${primaryButton} h-9 px-6 py-0`}>{sending ? "Sending…" : "Send"}</button>
           <input ref={fileInputRef} type="file" multiple hidden onChange={(event) => addFiles(event.target.files)} />
           <ToolbarButton icon="attach" label="Attach files" onClick={() => fileInputRef.current?.click()} />
-          <button type="button" onClick={() => setAiOpen((open) => !open)} aria-expanded={aiOpen} title="Write with AI"
-            className={`flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-extrabold transition ${aiOpen ? "bg-mail-accent-tint text-mail-accent" : "text-mail-accent hover:bg-mail-accent-tint"}`}>
-            <GIcon name="sparkle" className="h-4 w-4" /><span className="hidden sm:inline">Write with AI</span>
-          </button>
+          <AiWriteButton ai={ai} />
           <span className={`text-xs ${draftStatus === "error" ? "text-mail-danger" : "text-mail-secondary"}`} role="status">
             {draftStatus === "saving" ? "Saving draft…" : draftStatus === "saved" ? "Saved to Drafts" : draftStatus === "error" ? "Draft not saved. Retrying when you type." : ""}
           </span>
