@@ -40,7 +40,7 @@ STEP 1, what kind of email is this for the recipient. ask is exactly one of:
 - optional: an organisation offers something the recipient may take or leave (an open event, a programme, a contest, a job or volunteer call, a party).
 - none: nothing to do. Information, a receipt, a verification code, a newsletter, an advertisement or sale, or somebody else's task. Reading the email is not a task.
 Judge by what the email states, not by its tone: "don't miss out" does not turn an offer into a requirement, and a plain sentence can state a real requirement. A date in the email does not change the kind.
-task: for every ask except none, one short imperative sentence in English that starts with a verb ("Submit ...", "Attend ...", "Register for ..."), at most 120 characters, using only facts and numbers from the email; "" for none. taskEvidence: an exact contiguous quote that states it. dueDate: the YYYY-MM-DD by which the action must be done, or for attendance the day it takes place, with dueEvidence an exact quote containing that date; null and "" when the email states none. If the email gives both a deadline and an event day, use the deadline.
+task: for every ask except none, one short imperative sentence in English that starts with a verb ("Submit ...", "Attend ...", "Register for ..."), at most 120 characters, using only facts and numbers from the email; "" for none. taskEvidence: an exact contiguous quote that states it. dueDate: the YYYY-MM-DD by which the action must be done, or for attendance the day it takes place, with dueEvidence an exact quote that states that day: a written date, or a weekday phrase such as "next Monday" or "다음 주 월요일" resolved by the date rules above; null and "" when the email states none. If the email gives both a deadline and an event day, use the deadline.
 needsReply=true only when a person (not an automated sender) asks the recipient a question or requests an answer; replyEvidence is the exact quote.
 mailKind: who sends what kind of mail, in at most 8 words, worded so it would equally describe the next email of this kind from this sender ("LAMBDA club programme announcement", "Academic Team course evaluation reminder"). No dates and no recipient names.
 STEP 2, who is it for.
@@ -76,7 +76,7 @@ export function localDay(now: Date, timeZone?: string) {
  * top of this file. Returns null when it is not listed. `confirmAudience` marks an item
  * the app could not place with confidence: the user is asked "Is this for you?".
  */
-export function decideTodo(raw: unknown, input: { source: string; sentAt: string; now: Date; timeZone?: string; automated?: boolean; about?: UserAbout | null; answers?: SummaryAnswer[]; events: { title: string; date: string }[] }): TodoDecision | null {
+export function decideTodo(raw: unknown, input: { source: string; sentAt: string; now: Date; timeZone?: string; automated?: boolean; /** The user has already answered this message in its conversation. */ replied?: boolean; about?: UserAbout | null; answers?: SummaryAnswer[]; events: { title: string; date: string }[] }): TodoDecision | null {
   const todo = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const { source } = input;
 
@@ -87,7 +87,9 @@ export function decideTodo(raw: unknown, input: { source: string; sentAt: string
   const sourceNumbers = new Set(numbers(`${source} ${typeof todo.dueDate === "string" ? todo.dueDate : ""}`).map(Number));
   const taskText = clean(todo.task, 160);
   const taskOk = ask !== "none" && Boolean(taskText) && grounded(todo.taskEvidence, source) && numbers(taskText).every((value) => sourceNumbers.has(Number(value)));
-  const replyOk = todo.needsReply === true && !input.automated && grounded(todo.replyEvidence, source);
+  // A reply the user has already sent settles the wait for one, and nothing else: a task or
+  // an appointment the email states still stands.
+  const replyOk = todo.needsReply === true && !input.automated && !input.replied && grounded(todo.replyEvidence, source);
   if (!taskOk && !replyOk) return null;
 
   // Step 2: is it for this user? An earlier answer of theirs about the same audience or

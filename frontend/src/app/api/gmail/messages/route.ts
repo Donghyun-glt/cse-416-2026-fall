@@ -6,6 +6,7 @@ import { parseGmailMessage } from "@/lib/gmail-message";
 import { getOrAssignPriorities } from "@/lib/gmail-priority";
 import { getAnalysedMessageIds, getInsightSummaries, getStoredPriorities, listTodoItems, upsertUser } from "@/lib/mailflow-db";
 import { comparePriority } from "@/lib/mail-priority";
+import { ANALYSIS_VERSION } from "@/lib/mail-analysis";
 
 // Lists only need what a row shows. Bodies and attachments are fetched by
 // GET /api/gmail/messages/[id] when the user opens a message.
@@ -86,7 +87,7 @@ const SUMMARY_PENDING_LIMIT = 20;
 async function loadSummary(gmail: gmail_v1.Gmail, userId: number) {
   const { data } = await gmail.users.messages.list({ userId: "me", maxResults: SUMMARY_DISCOVERY_SIZE, q: "newer_than:14d -in:sent -in:drafts -in:spam -in:trash" });
   const recentIds = (data.messages ?? []).flatMap(({ id }) => id ? [id] : []);
-  const [storedPriorities, analysed, items] = await Promise.all([getStoredPriorities(userId, recentIds), getAnalysedMessageIds(userId, recentIds), listTodoItems(userId)]);
+  const [storedPriorities, analysed, items] = await Promise.all([getStoredPriorities(userId, recentIds), getAnalysedMessageIds(userId, recentIds, ANALYSIS_VERSION), listTodoItems(userId)]);
   // New mail still gets its provisional priority label, as in every other list.
   const unlabelled = await getMetadataFor(gmail, recentIds.filter((id) => !storedPriorities.has(id)));
   await getOrAssignPriorities([...unlabelled.values()].filter(isReceivedMessage), userId);
@@ -106,6 +107,7 @@ async function loadSummary(gmail: gmail_v1.Gmail, userId: number) {
       todo: { task: item.task, dueDate: item.dueDate, dueIsEvent: item.dueIsEvent, reasons: item.reasons, confirmAudience: item.confirmAudience, status: item.status },
     }];
   });
+  // "Not analysed" includes mail whose stored analysis is due to be redone under the current rules.
   return { messages, pending: recentIds.filter((id) => !analysed.has(id)).slice(0, SUMMARY_PENDING_LIMIT) };
 }
 

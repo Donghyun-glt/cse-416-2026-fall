@@ -24,6 +24,12 @@ const mails = [
   ['cs-club', 'LAMBDA <lambda@example.edu>', true, '[LAMBDA] Algorithmic Trading Program for CS students\n\nHi CS undergraduates! LAMBDA is hosting a beginner-friendly Algorithmic Trading Program for Computer Science students. The next weekly session is on Saturday, November 28, 2026. Sign up if you are interested.\n\nLAMBDA at SUNY Korea'],
   ['prof-question', 'Seoyeon Jo <seoyeon@example.edu>', false, 'Group5 Progress Report\n\nHi Donghyun,\n\nI started the Group5 progress report doc. Could you tell me which section you want to write? No rush.\n\nSeoyeon'],
   ['newsletter-date', 'Library <lib@example.edu>', true, 'Library newsletter\n\nThe library will show a photo exhibition from December 1, 2026 to December 20, 2026 in the lobby. Opening hours are unchanged.\n\nLibrary'],
+  // Dates the email does not spell out. sentAt below is Monday 23 November 2026 in Seoul, so the expected
+  // due dates are: ko-next-monday 2026-11-30, en-next-monday 2026-11-30, ko-this-friday 2026-11-27, slash-date 2026-12-02.
+  ['ko-next-monday', '김교수 <prof@example.ac.kr>', false, 'RE: 연구실 인턴 문의\n\n임동현 학생,\n\n네, 그럼 다음주 월요일날 오후 2시에 연구실에서 면담을 진행하겠습니다.\n\n김교수'],
+  ['en-next-monday', 'Minhyeok Im <minhyeok@example.edu>', false, 'Advising session\n\nHi all,\n\nWe will meet next Monday at 12:30 PM at Professor Kang\'s office (C512). Please be on time.\n\nMinhyeok'],
+  ['ko-this-friday', '학사팀 <acad@example.ac.kr>', false, '수강 정정 신청서 제출 안내\n\n임동현 학생,\n\n수강 정정 신청서를 이번 주 금요일까지 학사팀으로 제출해 주시기 바랍니다.\n\n학사팀'],
+  ['slash-date', 'Minhyeok Im <minhyeok@example.edu>', false, 'Re: Regarding Faculty Advising Program\n\nGood afternoon guys,\n\nThanks for replying and sharing time preferences.\n\nWe will meet up next Wednesday (12/2), 12:30 PM at Professor Kang\'s office (C512).\n\nMinhyeok'],
   ['course-eval', 'Academic Team <acad@example.edu>', true, '[SUNY Korea] Fall 2026 Course Evaluation (Deadline: December 18, 2PM)\n\nDear students,\n\nThe Fall 2026 course evaluation is open. All students are required to complete their evaluations by December 18, 2026, 2PM using the link in Brightspace.\n\nSK-SBU Academic Team'],
 ];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

@@ -79,6 +79,7 @@ function listRoute(getProfile) {
     "@/lib/gmail-priority": { getOrAssignPriorities: async () => new Map([["m1", "fyi"]]) },
     "@/lib/mailflow-db": { upsertUser: async () => 1 },
     "@/lib/mail-priority": { comparePriority: () => 0 },
+    "@/lib/mail-analysis": { ANALYSIS_VERSION: "test-version" },
   });
   return () => route.GET(new nextServer.NextRequest("https://mailflow.test/api/gmail/messages?mode=inbox", { headers: { cookie: "gmail_session=s" } }));
 }

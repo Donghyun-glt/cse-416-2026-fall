@@ -8,7 +8,7 @@ const { readFileSync } = require('node:fs');
 const { resolve } = require('node:path');
 const exportsObject = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(resolve(__dirname, '../src/lib/mail-analysis.ts'), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: exportsObject, require: (name) => name === './calendar-suggestion' ? require('../src/lib/calendar-suggestion.ts') : name === './summary-todo' ? loadTodo() : require(name) });
-const { validateMailAnalysis } = exportsObject;
+const { validateMailAnalysis, analysisPrompt } = exportsObject;
 const context = { sentAt: '2026-11-12T08:00:00Z', now: '2026-11-14T00:00:00Z', timeZone: 'Asia/Seoul', recipient: 'me@example.com', from: 'noreply@example.com', to: 'me@example.com', cc: '', automated: true };
 const source = 'Your license renewal is due on 2026/11/15. Submit the form to retain access. Bring your photo ID. Failure to renew suspends your access.';
 const point = (kind, text, evidence, extras = {}) => ({ kind, text, evidence, importance: 'important', date: null, dateEvidence: '', owner: 'recipient', ...extras });
@@ -63,4 +63,14 @@ test('briefing summary is kept when its numbers come from the email and replaced
  const invented = raw(); invented.summary = 'Renew within 30 days or pay a $50 fee.';
  assert.equal(validateMailAnalysis(invented, source, context).summary, 'Renewal is necessary to retain access.');
  assert.equal(validateMailAnalysis(raw(), source, context).summary, 'Renewal is necessary to retain access.');
+});
+test('the prompt hands the model the email week to look weekdays up in, with the same rules the validator applies', () => {
+ const prompt = analysisPrompt('회의는 다음 주 월요일입니다.', context);
+ // Sent Thursday 12 November 2026 (17:00 in Seoul): its week starts Monday 9 November.
+ assert.match(prompt, /"weeks":\{"emailDay":"Thu 2026-11-12","thisWeek":"Mon 2026-11-09, [^"]+Sun 2026-11-15","nextWeek":"Mon 2026-11-16, [^"]+","weekAfterNext":"Mon 2026-11-23, [^"]+"\}/);
+ assert.match(prompt, /never calculate one; look it up in context\.weeks/);
+ assert.match(prompt, /12\/2 is month\/day \(December 2\)/);
+ assert.match(prompt, /"다음 주", "차주", "내주", "다음 월요일" mean nextWeek/);
+ assert.doesNotMatch(prompt, /"weeks":null/);
+ assert.doesNotMatch(analysisPrompt('x', { ...context, sentAt: 'unknown' }), /"weeks"/);
 });

@@ -55,16 +55,22 @@ Unopened messages are not all sent to Gemini in the background.
 
 The server validates source quotations, numeric claims, personal relevance, date,
 time, zone and location evidence. Date formats include year-first dotted/slashed/
-dashed dates, Korean dates, English month names in either order and unambiguous
-numeric dates. Today/tomorrow/in N days resolve from the email date in the supplied
-reference zone, with a review warning. Missing years are inferred with a warning;
-ambiguous numeric dates, two-digit years and uncertain weekdays need clarification.
+dashed dates, Korean dates, English month names in either order and numeric
+dates. A numeric date such as 12/2 is read as month/day unless a weekday written
+beside it fits only day/month. Today/tomorrow/in N days and a single weekday in
+English or Korean ("next Monday", "this Friday", "다음 주 월요일", "오는 금요일") resolve
+from the email date in the supplied reference zone, with a review warning; weeks run
+Monday to Sunday, and "next Friday" is read as Friday of next week. Missing years are
+inferred with a warning; two-digit years, past or repeating weekdays ("last Friday",
+"매주") and a choice between several days need clarification.
 Dates and times may be in different paragraphs. Arrival/cutoff/preparation details
 are attached to the main event instead of becoming extra appointments.
 
 Changes/cancellations remain visible as important information but do not create
-or edit calendar entries. A newer conversation message suppresses calendar proposals
-from the older message while preserving its analysis. Optional promotions and other
+or edit calendar entries. A newer conversation message from somebody else suppresses
+calendar proposals and the Summary item from the older message while preserving its
+analysis. The user's own later reply does not: the appointment or deadline in the
+message stands, and only "reply needed" is dropped. Optional promotions and other
 people's commitments are not calendar candidates. Quoted context is available to
 the model, which is instructed to prioritize the latest instructions. No semantic
 classifier can guarantee perfect interpretation; the review step remains required.
@@ -77,7 +83,11 @@ recurring schedules are not parsed. Analysis is capped at 40,000 characters and
 flags truncation. Each message is analysed once: the validated result (summary,
 suggested events, review notes) is stored in `message_insights` and returned unchanged
 afterwards, so a message's automatic priority and suggested events never change on
-their own. Only a manual priority change moves a message after that.
+their own. Only a manual priority change moves a message after that. One exception:
+when `ANALYSIS_VERSION` changes, a stored analysis from the earlier version is redone
+once, the next time the message is opened or found by Summary among recent mail,
+provided the user has no Summary item and no event decision for it. The priority
+label is kept as it was.
 
 Email suggestions use stable Google event IDs so retries for the same message/
 date/time/type do not create another event. This does not deduplicate independently

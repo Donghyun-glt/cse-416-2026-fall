@@ -166,6 +166,33 @@ test("an answer is remembered only when it adds something, and never as text the
   assert.equal(decideFeedback({ ...none, remember: "audience" }, given({ about: null, answers: known, answer: "yes" })).answer, "yes");
 });
 
+test("a reply the user already sent settles the wait for a reply and nothing else", () => {
+  const asked = { ...base, needsReply: true, replyEvidence: "Can you confirm by reply?" };
+  assert.deepEqual(plain(decideTodo(asked, input())).reasons, ["task", "reply"]);
+  // Replied: the dated task is still theirs to do.
+  assert.deepEqual(plain(decideTodo(asked, input({ replied: true }))), { task: "Submit the internship form by December 4.", dueDate: "2026-12-04", dueIsEvent: false, reasons: ["task"], confirmAudience: false, triage: null });
+  // Replied, and the answer was all that was asked: nothing left to list.
+  const onlyReply = { ...asked, ask: "none", task: "", taskEvidence: "", dueDate: null, dueEvidence: "" };
+  assert.equal(plain(decideTodo(onlyReply, input())).task, "Reply to this email");
+  assert.equal(decideTodo(onlyReply, input({ replied: true })), null);
+});
+
+test("a deadline or meeting named by weekday is dated from the day the email was sent, in English and Korean", () => {
+  // Sent Monday 30 November 2026 in Seoul.
+  const monday = { sentAt: "2026-11-30T01:00:00Z", now: new Date("2026-11-30T02:00:00Z") };
+  for (const [sentence, quote, due] of [
+    ["다음주 월요일날 연구실에서 미팅을 진행하겠습니다.", "다음주 월요일날", "2026-12-07"],
+    ["Please submit the report by next Monday.", "next Monday", "2026-12-07"],
+    ["이번 주 금요일까지 보고서를 제출해 주세요.", "이번 주 금요일까지", "2026-12-04"],
+    ["We will meet up this Wednesday (12/2), 12:30 PM at the office.", "this Wednesday (12/2), 12:30 PM", "2026-12-02"],
+  ]) {
+    const answer = { ...base, ask: "attendance", task: "Attend the meeting.", taskEvidence: sentence, dueDate: due, dueEvidence: quote };
+    assert.equal(decideTodo(answer, input({ source: sentence, ...monday })).dueDate, due, sentence);
+    // A date the model worked out differently from the email's own week is not trusted.
+    assert.equal(decideTodo({ ...answer, dueDate: "2026-12-14" }, input({ source: sentence, ...monday })), null, sentence);
+  }
+});
+
 test("the prompts keep yes and no on equal terms and treat the profile as read-only", () => {
   const prompt = feedbackPrompt({ answer: "no", triage: { audience: "TSM majors", kind: "TSM notice" }, about: cs, answers: [{ id: "a1", answer: "yes", about: "kind", text: "LAMBDA sessions" }] });
   assert.match(prompt, /A Yes and a No are handled by exactly the same rules/);
@@ -174,6 +201,7 @@ test("the prompts keep yes and no on equal terms and treat the profile as read-o
   assert.doesNotMatch(prompt, /"id"/); // Note ids are not needed to judge one answer.
   assert.match(todoPrompt, /how many of them say yes or no tells nothing about this email/);
   assert.match(todoPrompt, /do not lean towards showing or hiding it/);
+  assert.match(todoPrompt, /a weekday phrase such as "next Monday" or "다음 주 월요일"/);
   // Only the Settings route writes About you; the answers live in their own table.
   assert.doesNotMatch(text("app/api/gmail/messages/[id]/todo/route.ts"), /saveUserAbout|deleteUserAbout/);
   const migration = readFileSync(resolve(__dirname, "../db/migrations/009_summary_answers.sql"), "utf8");

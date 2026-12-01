@@ -46,12 +46,20 @@ test("the reply panel state is stored once per user and message and removed with
   assert.match(storage, /DELETE FROM reply_panel_states WHERE user_id = \$1 AND gmail_message_id = \$2/);
 });
 
-test("message insights are stored once and event states once per suggested event", () => {
+test("message insights are stored once (redone only under a newer analysis version, untouched by the user) and event states once per suggested event", () => {
   const migration = source("db/migrations/004_message_insights.sql");
   assert.match(migration, /CREATE TABLE IF NOT EXISTS message_insights/i);
   assert.match(migration, /CREATE TABLE IF NOT EXISTS calendar_event_states/i);
   assert.match(migration, /PRIMARY KEY \(user_id, gmail_message_id, candidate_key\)/i);
   assert.match(migration, /status IN \('pending', 'saved', 'dismissed'\)/i);
   const storage = source("src/lib/mailflow-db.ts");
-  assert.match(storage, /INSERT INTO message_insights[\s\S]+ON CONFLICT \(user_id, gmail_message_id\) DO NOTHING/);
+  // A stored analysis is replaced only when it was made under another version of the rules
+  // and the user has neither a Summary item nor an event decision for that message.
+  assert.match(storage, /INSERT INTO message_insights[^;]+ON CONFLICT \(user_id, gmail_message_id\) DO UPDATE SET version = EXCLUDED\.version, analysis = EXCLUDED\.analysis\s+WHERE \$\{REDO_ANALYSIS\}/);
+  const redo = storage.match(/const REDO_ANALYSIS = `([^`]+)`/)[1];
+  assert.match(redo, /message_insights\.version <> \$3/);
+  assert.match(redo, /NOT EXISTS \(SELECT 1 FROM todo_items/);
+  assert.match(redo, /NOT EXISTS \(SELECT 1 FROM calendar_event_states/);
+  assert.match(storage, /FROM message_insights WHERE user_id = \$1 AND gmail_message_id = \$2 AND NOT \(\$\{REDO_ANALYSIS\}\)/);
+  assert.match(storage, /FROM message_insights WHERE user_id = \$1 AND gmail_message_id = ANY\(\$2::text\[\]\) AND NOT \(\$\{REDO_ANALYSIS\}\)/);
 });

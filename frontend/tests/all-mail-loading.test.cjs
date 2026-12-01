@@ -29,6 +29,7 @@ function loadRoute(gmail, database = {}, assignPriorities = async (messages) => 
       if (name === "@/lib/mail-priority") return {
         comparePriority: (a, b) => a.priority.localeCompare(b.priority),
       };
+      if (name === "@/lib/mail-analysis") return { ANALYSIS_VERSION: "test-version" };
       throw new Error(`Unexpected import: ${name}`);
     },
   });
@@ -85,7 +86,7 @@ test("Summary lists open to-do items whatever their priority, and reports recent
   let labelled = [];
   const request = loadRoute(gmail, {
     getStoredPriorities: async (userId, ids) => new Map([["urgent-task", "urgent"], ["fyi-task", "fyi"]].filter(([id]) => ids.includes(id))),
-    getAnalysedMessageIds: async () => new Set(["urgent-task"]),
+    getAnalysedMessageIds: async (userId, ids, version) => { assert.equal(version, "test-version"); return new Set(["urgent-task"]); },
     getInsightSummaries: async () => new Map([["fyi-task", "Submit the form by December 4."]]),
     listTodoItems: async (userId) => { assert.equal(userId, 1); return items; },
   }, async (messages) => { labelled = messages.map((message) => message.id); return new Map(); });

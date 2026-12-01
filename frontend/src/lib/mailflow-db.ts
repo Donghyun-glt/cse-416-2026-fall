@@ -260,18 +260,40 @@ export async function getMessageInsight(userId: number, gmailMessageId: string):
   return openJson(userId, `message_insights.analysis:${gmailMessageId}`, result.rows[0]?.analysis);
 }
 
+// A stored analysis is kept as it is, with one exception: one made by an earlier version of
+// the analysis rules (message_insights.version) is redone once, so a fix to those rules also
+// reaches mail that was already read. That never happens to a message the user has acted on:
+// one that is or was on the Summary list, or whose suggested events they edited, added or
+// dismissed. `$3` is the current version in every query that uses this.
+const REDO_ANALYSIS = `message_insights.version <> $3
+  AND NOT EXISTS (SELECT 1 FROM todo_items t WHERE t.user_id = message_insights.user_id AND t.gmail_message_id = message_insights.gmail_message_id)
+  AND NOT EXISTS (SELECT 1 FROM calendar_event_states c WHERE c.user_id = message_insights.user_id AND c.gmail_message_id = message_insights.gmail_message_id)`;
+
 /**
- * Stores a message's analysis the first time only. Returns false when one was
- * already stored, so callers keep the original instead of replacing it.
+ * The stored analysis the app should go on showing for a message, or null when there is
+ * none yet or the stored one is due to be redone under `version` (see REDO_ANALYSIS).
  */
-export async function saveMessageInsight(input: { userId: number; gmailMessageId: string; version: string; analysis: unknown }) {
-  const result = await query(`
+export async function getCurrentMessageInsight(userId: number, gmailMessageId: string, version: string): Promise<unknown | null> {
+  const result = await query<{ analysis: unknown }>(`
+    SELECT analysis FROM message_insights WHERE user_id = $1 AND gmail_message_id = $2 AND NOT (${REDO_ANALYSIS})
+  `, [userId, gmailMessageId, version]);
+  return openJson(userId, `message_insights.analysis:${gmailMessageId}`, result.rows[0]?.analysis);
+}
+
+/**
+ * Stores a message's analysis: "new" the first time, "replaced" when it takes the place of
+ * one due to be redone (see REDO_ANALYSIS). Returns null when a current analysis was already
+ * stored, so callers keep that one instead of replacing it.
+ */
+export async function saveMessageInsight(input: { userId: number; gmailMessageId: string; version: string; analysis: unknown }): Promise<"new" | "replaced" | null> {
+  const result = await query<{ inserted: boolean }>(`
     INSERT INTO message_insights (user_id, gmail_message_id, version, analysis)
     VALUES ($1, $2, $3, $4::jsonb)
-    ON CONFLICT (user_id, gmail_message_id) DO NOTHING
-    RETURNING user_id
+    ON CONFLICT (user_id, gmail_message_id) DO UPDATE SET version = EXCLUDED.version, analysis = EXCLUDED.analysis
+      WHERE ${REDO_ANALYSIS}
+    RETURNING (xmax = 0) AS inserted
   `, [input.userId, input.gmailMessageId, input.version, sealJson(input.userId, `message_insights.analysis:${input.gmailMessageId}`, input.analysis)]);
-  return (result.rowCount ?? 0) > 0;
+  return result.rows[0] ? (result.rows[0].inserted ? "new" : "replaced") : null;
 }
 
 export type CalendarEventStatus = "pending" | "saved" | "dismissed";
@@ -521,12 +543,12 @@ export async function resolveTodoReason(userId: number, gmailMessageId: string, 
   `, [userId, gmailMessageId, reason]);
 }
 
-/** Which of these messages have already been analysed. */
-export async function getAnalysedMessageIds(userId: number, gmailMessageIds: readonly string[]) {
+/** Which of these messages have an analysis that stands; one due to be redone under `version` does not count. */
+export async function getAnalysedMessageIds(userId: number, gmailMessageIds: readonly string[], version: string) {
   if (gmailMessageIds.length === 0) return new Set<string>();
   const result = await query<{ gmail_message_id: string }>(`
-    SELECT gmail_message_id FROM message_insights WHERE user_id = $1 AND gmail_message_id = ANY($2::text[])
-  `, [userId, [...gmailMessageIds]]);
+    SELECT gmail_message_id FROM message_insights WHERE user_id = $1 AND gmail_message_id = ANY($2::text[]) AND NOT (${REDO_ANALYSIS})
+  `, [userId, [...gmailMessageIds], version]);
   return new Set(result.rows.map((row) => row.gmail_message_id));
 }
 

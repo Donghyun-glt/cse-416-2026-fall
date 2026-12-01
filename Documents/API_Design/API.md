@@ -407,7 +407,7 @@ Writes text for the Compose window with Google Gemini. Nothing is saved or sent:
 
 ### POST `/api/gmail/messages/:id/calendar-suggestions`
 
-Analyses one message with Google Gemini. One call produces the AI summary, the priority (Urgent, FYI, or Low), the suggested calendar events, and the decision whether the message goes on the Summary list. A message is analysed once: the validated result is stored per user and message, and later calls return the stored result without calling Gmail or the model. This route replaces the `POST /api/ai/summary` and `POST /api/calendar/event-preview` routes that the Software Design Document planned.
+Analyses one message with Google Gemini. One call produces the AI summary, the priority (Urgent, FYI, or Low), the suggested calendar events, and the decision whether the message goes on the Summary list. A message is analysed once: the validated result is stored per user and message, and later calls return the stored result without calling Gmail or the model. (A result stored under an earlier analysis version is redone once if the user has no Summary item or event decision for the message; its priority is kept.) This route replaces the `POST /api/ai/summary` and `POST /api/calendar/event-preview` routes that the Software Design Document planned.
 
 Body: `{ "timeZone": "Asia/Seoul" }` (optional IANA time zone, used to resolve dates such as "tomorrow").
 

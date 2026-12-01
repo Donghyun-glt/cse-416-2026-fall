@@ -39,6 +39,7 @@ function listRoute({ ids, read, pageSize = 100 }) {
       "@/lib/gmail-priority": { getOrAssignPriorities: async (messages) => new Map(messages.map((m) => [m.id, "fyi"])) },
       "@/lib/mailflow-db": { upsertUser: async () => 1, getStoredPriorities: async () => new Map(), getAnalysedMessageIds: async () => new Set(), getInsightSummaries: async () => new Map(), listTodoItems: async () => [] },
       "@/lib/mail-priority": { comparePriority: () => 0 },
+      "@/lib/mail-analysis": { ANALYSIS_VERSION: "test-version" },
     })[name] ?? (() => { throw new Error(`Unexpected import: ${name}`); })(),
   });
   const get = (query) => exported.GET(new nextServer.NextRequest(`https://mailflow.test/api/gmail/messages?${query}`, { headers: { cookie: "gmail_session=s" } }));
