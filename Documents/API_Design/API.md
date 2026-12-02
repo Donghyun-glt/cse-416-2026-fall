@@ -250,7 +250,7 @@ Body (all fields optional):
 { "draft": "…", "model": "gemini-3.5-flash-lite", "cached": false, "generatedAt": "2026-11-08T09:00:00.000Z" }
 ```
 
-Drafts are cached in `reply_drafts` per (user, message, tone, length, instructions), so reopening a message does not call the model again. The message body sent to the model is capped at 6,000 characters, and the model call times out after 30 seconds.
+`model` is the first (preferred) model of the `GEMINI_MODELS` fallback chain, even if a later model in the chain wrote the draft. Drafts are cached in `reply_drafts` per (user, message, tone, length, instructions), so reopening a message does not call the model again. The message body sent to the model is capped at 6,000 characters, and the model call times out after 30 seconds.
 
 - **Errors:**
 
@@ -258,7 +258,7 @@ Drafts are cached in `reply_drafts` per (user, message, tone, length, instructio
 | --- | --- | --- |
 | 400 | `invalid_options` | Unknown `tone` or `length` |
 | 401 | — | No session |
-| 429 | `ai_rate_limited` | Gemini quota reached |
+| 429 | `ai_rate_limited` | Gemini quota reached on every model in the fallback chain (with `Retry-After`) |
 | 502 | `gmail_fetch_failed` | Could not load the user or the original message |
 | 502 | `ai_request_failed`, `ai_empty_response` | Gemini call failed or returned nothing |
 | 503 | `ai_not_configured` | `GEMINI_API_KEY` is not set |

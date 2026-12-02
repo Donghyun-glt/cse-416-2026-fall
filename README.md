@@ -91,7 +91,7 @@ MailFlow AI is one Next.js application: the React interface and the backend API 
 | Runtime | Node.js 22 LTS |
 | Database | PostgreSQL (managed, e.g. Neon) through `pg` |
 | Google integration | `googleapis` (OAuth 2.0, Gmail API v1, Google Calendar API v3) |
-| AI | Google Gemini API (`gemini-3.5-flash-lite` by default) |
+| AI | Google Gemini API (`gemini-3.5-flash-lite` by default; optional fallback chain via `GEMINI_MODELS`) |
 | Hosting | Vercel |
 
 ## Live Beta

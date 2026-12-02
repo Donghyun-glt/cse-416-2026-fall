@@ -177,7 +177,7 @@ Gmail API v1  Google Calendar   Google Gemini   PostgreSQL (Neon)
 | Runtime | Node.js 22 LTS |
 | Database | PostgreSQL (managed: Neon) via `pg` |
 | Google integration | `googleapis` 181: OAuth 2.0, Gmail API v1, Google Calendar API v3 |
-| AI | Google Gemini API, default model `gemini-3.5-flash-lite` (overridable with `GEMINI_MODEL`) |
+| AI | Google Gemini API, default model `gemini-3.5-flash-lite`; a free-tier fallback chain of three models (`GEMINI_MODELS`: `gemini-3.5-flash-lite` → `gemini-3.1-flash-lite` → `gemini-3.8-flash`) |
 | Hosting | Vercel |
 
 ### 6.3 API surface (25 route handlers)
@@ -311,7 +311,7 @@ Legend: **Encrypted** = AES-256-GCM with the user's own key. **Hashed** = keyed 
 - **Tests:** 207 unit tests in 29 test files (`npm --prefix frontend test`, Node.js test runner), all passing on 2026-11-30. Google, Gemini, and the database are mocked, so tests need no credentials. They cover OAuth routes, sessions, encryption, Gmail parsing, priority rules, AI prompt/response handling, sending, drafts, calendar suggestions, the Summary to-do logic, and retries.
 - **Lint:** ESLint (Next.js Core Web Vitals + TypeScript rules), clean.
 - **TypeScript** in strict mode.
-- **Resilience:** a quick server-side retry when a Gemini call fails, and browser retries that follow `Retry-After` when Gemini is overloaded; lists still load when one message fails; cached mailbox lists and a cheap "anything changed?" check before reloading; batched loading of Daily Briefing insights.
+- **Resilience:** when a Gemini model hits its free-tier limit (429) or fails temporarily, the server moves on to the next model in the fallback chain and skips the limited model for a while (a minute, or until the daily reset for a per-day quota), plus a quick server-side retry; browser retries follow `Retry-After` with random jitter so clients do not all retry at once; lists still load when one message fails; cached mailbox lists and a cheap "anything changed?" check before reloading; batched loading of Daily Briefing insights.
 - **Process:** Jira board for the backlog and sprints; GitHub Issues for bugs; each feature verified by the teammate who did not build it (Milestone 4).
 
 ### 9.2 Code conventions from the Software Design Document (section 8)
@@ -368,7 +368,7 @@ From the code and documentation (fill in the open GitHub Issues as well, **[CHEC
 | --- | --- |
 | Google Testing mode | Only listed test users can sign in; authorization expires after 7 days, then the user signs in again. |
 | AI accuracy | Summaries, priorities, suggested events, and drafts can be wrong; the interface labels them as AI suggestions and requires review. |
-| Gemini free tier | Under heavy use the AI may be busy. The server retries a failed Gemini call once; Write with AI also retries from the browser (up to 3 attempts) and then shows a message. |
+| Gemini free tier | Under heavy use the AI may be busy. Free-tier limits are counted per model, so the server falls back through three Gemini models when one is limited, and retries a temporary failure once; if every model is limited, Write with AI also retries from the browser (up to 3 attempts, with jitter) and then shows a message. |
 | Recipient suggestions | Built from recent mail only (not Google Contacts); people the user has not mailed recently are not suggested. The first load reads about 350 message headers, so suggestions can take a few seconds to appear. |
 | Attachments | Up to 4 MB in total per message. |
 | Mail sent to yourself only as Bcc | Treated as sent mail, so the AI panel does not appear. |
@@ -423,7 +423,7 @@ From the code and documentation (fill in the open GitHub Issues as well, **[CHEC
 | How do I delete my data? | Settings deletes personalization; logout deletes the session; revoke access in your Google Account; for the rest, email the team (deleted within 30 days). |
 | Who can read my Google tokens? | They are encrypted with a key that also depends on the user's own session cookie, which the database does not hold. |
 | Why can't everyone sign up? | `gmail.modify` is a restricted Google scope. Until Google verifies the app, it runs in Testing mode for listed test users. |
-| Which AI model? | Google Gemini (`gemini-3.5-flash-lite` by default). Results are cached so reopening a message does not call the model again. |
+| Which AI model? | Google Gemini (`gemini-3.5-flash-lite` by default, with `gemini-3.1-flash-lite` and `gemini-3.8-flash` as fallbacks when a free-tier limit is reached). Results are cached so reopening a message does not call the model again. |
 | What if the AI is wrong? | Everything is an editable suggestion with a visible notice; priorities can be changed by hand and the change is kept. |
 | How is it tested? | 207 unit tests with mocked Google, Gemini, and database; ESLint; cross-verification by the teammate who did not build the feature; manual end-to-end checks. |
 | Does it work on phones? | Yes, with a dedicated layout and bottom tab bar. |
