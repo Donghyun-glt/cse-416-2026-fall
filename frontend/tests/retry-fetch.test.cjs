@@ -7,13 +7,14 @@ const vm = require("node:vm");
 const ts = require("typescript");
 
 // Each reply is { status, retryAfter? }; waits are recorded instead of slept.
-function load(replies) {
+// `random` is what Math.random() returns, so the jitter is predictable (0 = none).
+function load(replies, random = 0) {
   const helper = {};
   const queue = [...replies];
   const waits = [];
   let calls = 0;
   vm.runInNewContext(ts.transpileModule(readFileSync(resolve(__dirname, "../src/lib/retry-fetch.ts"), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, {
-    exports: helper, Promise, Number, Math,
+    exports: helper, Promise, Number, Math: { min: Math.min, random: () => random },
     setTimeout: (callback, ms) => { waits.push(ms); return setTimeout(callback, 0); },
     clearTimeout,
     fetch: async () => {
@@ -59,4 +60,14 @@ test("cancelling while it waits to retry stops it", async () => {
   const pending = client.fetchWithRetry("/x", { signal: controller.signal }, { ...options, onRetry: () => controller.abort() });
   await assert.rejects(pending);
   assert.equal(client.calls(), 1);
+});
+
+test("the wait gets up to 50% random jitter, still capped", async () => {
+  const jittered = load([{ status: 429, retryAfter: 4 }, { status: 200 }], 0.5);
+  await jittered.fetchWithRetry("/x", {}, options);
+  assert.deepEqual(jittered.waits, [5000]); // 4 s * (1 + 0.5 * 0.5)
+
+  const capped = load([{ status: 429, retryAfter: 7 }, { status: 200 }], 1);
+  await capped.fetchWithRetry("/x", {}, options);
+  assert.deepEqual(capped.waits, [8000]); // 7 s * 1.5 = 10.5 s, capped at maxWaitSeconds
 });

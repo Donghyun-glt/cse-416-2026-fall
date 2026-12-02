@@ -1,6 +1,11 @@
 // Minimal Gemini API client. Uses the REST endpoint directly so no extra
 // dependency is needed; the free tier of gemini-3.5-flash-lite is enough for
-// development and testing (see .env.example for GEMINI_API_KEY). Override with GEMINI_MODEL.
+// development and testing (see .env.example for GEMINI_API_KEY).
+//
+// Free-tier limits (requests/minute, requests/day) are counted per model, so GEMINI_MODELS
+// lists several models, best first: a request that a model refuses with 429 goes straight to
+// the next one, and the refusing model is skipped for a while (see cooldownUntil below).
+// GEMINI_MODEL (a single name) still works when GEMINI_MODELS is not set.
 
 const DEFAULT_MODEL = "gemini-3.5-flash-lite";
 const API_BASE = "https://generativelanguage.googleapis.com/v1beta/models";
@@ -14,13 +19,16 @@ export class GeminiError extends Error {
   readonly code: GeminiErrorCode;
   /** True when the same request may well succeed a little later (Gemini overloaded, empty answer). */
   readonly retryable: boolean;
+  /** For a 429: how long this model should be skipped, in ms (0 when unknown or not a 429). */
+  readonly cooldownMs: number;
 
-  constructor(message: string, status: number, code: GeminiErrorCode, retryable = false) {
+  constructor(message: string, status: number, code: GeminiErrorCode, retryable = false, cooldownMs = 0) {
     super(message);
     this.name = "GeminiError";
     this.status = status;
     this.code = code;
     this.retryable = retryable;
+    this.cooldownMs = cooldownMs;
   }
 }
 
@@ -36,8 +44,42 @@ function wait(ms: number, signal?: AbortSignal) {
   });
 }
 
+/** Models to try, best first: GEMINI_MODELS (comma separated), else GEMINI_MODEL, else the default. */
+export function geminiModels(): string[] {
+  const listed = (process.env.GEMINI_MODELS ?? "").split(",").map((name) => name.trim()).filter(Boolean);
+  if (listed.length > 0) return Array.from(new Set(listed));
+  return [process.env.GEMINI_MODEL?.trim() || DEFAULT_MODEL];
+}
+
+/** The first (preferred) model. It stays the same whichever model actually answered, so cache keys built from it are stable. */
 export function geminiModel() {
-  return process.env.GEMINI_MODEL?.trim() || DEFAULT_MODEL;
+  return geminiModels()[0];
+}
+
+// When a model answers 429 it is skipped until this time (ms since epoch). Kept in server memory:
+// each serverless instance learns it on its own, which only costs the odd extra 429.
+const cooldownUntil = new Map<string, number>();
+const DEFAULT_COOLDOWN_MS = 60_000;
+
+/** ms from `now` until the next midnight in Pacific time, when Gemini's daily request quota resets. */
+function msUntilPacificMidnight(now: number) {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", hour: "numeric", minute: "numeric", second: "numeric", hourCycle: "h23" }).formatToParts(new Date(now));
+  const part = (type: string) => Number(parts.find((entry) => entry.type === type)?.value ?? 0);
+  const elapsedSeconds = part("hour") * 3600 + part("minute") * 60 + part("second");
+  return Math.max((86_400 - elapsedSeconds) * 1000, DEFAULT_COOLDOWN_MS);
+}
+
+/**
+ * How long to skip a model after a 429. A per-day quota (quotaId contains "PerDay") lasts until the
+ * daily reset; otherwise the retry delay Gemini suggests, else a minute (the per-minute quotas).
+ */
+function rateLimitCooldownMs(error: GenerateContentResponse["error"], now: number) {
+  const details = error?.details ?? [];
+  const quotaIds = details.flatMap((detail) => detail.violations ?? []).map((violation) => violation.quotaId ?? "");
+  if (quotaIds.some((id) => /PerDay/i.test(id))) return msUntilPacificMidnight(now);
+  const suggested = parseFloat(details.map((detail) => detail.retryDelay).find(Boolean) ?? "");
+  if (suggested > 0) return Math.min(Math.max(Math.ceil(suggested) * 1000, 5_000), 120_000);
+  return DEFAULT_COOLDOWN_MS;
 }
 
 type GenerateOptions = {
@@ -57,7 +99,10 @@ type GenerateContentResponse = {
     content?: { parts?: Array<{ text?: string }> };
     finishReason?: string;
   }>;
-  error?: { message?: string };
+  error?: {
+    message?: string;
+    details?: Array<{ retryDelay?: string; violations?: Array<{ quotaId?: string }> }>;
+  };
 };
 
 export async function generateText(prompt: string, options: GenerateOptions = {}): Promise<string> {
@@ -67,15 +112,46 @@ export async function generateText(prompt: string, options: GenerateOptions = {}
   }
 
   // Gemini sometimes answers 500/503 ("overloaded"), hangs, or returns no text for a
-  // request that works a moment later, so one quick retry hides most of those failures.
-  // The caller's signal bounds both attempts together.
+  // request that works a moment later, so after a whole pass over the models that failed
+  // this way, one quick second pass hides most of those failures.
+  // The caller's signal bounds both passes together.
   try {
-    return await attempt(apiKey, prompt, options);
+    return await tryModels(apiKey, prompt, options);
   } catch (error) {
     if (!(error instanceof GeminiError) || !error.retryable || options.signal?.aborted) throw error;
     await wait(RETRY_DELAY_MS, options.signal).catch(() => { throw timedOut(); });
-    return attempt(apiKey, prompt, options);
+    return tryModels(apiKey, prompt, options);
   }
+}
+
+/**
+ * One pass over the models that are not cooling down, best first. A 429 or a temporary failure
+ * moves on to the next model (a 429 also puts that model on cooldown); anything else, such as a
+ * rejected request or a refused prompt, is final. When no model is left, the error to report is
+ * a temporary failure if there was one (worth a second pass), else the rate limit.
+ */
+async function tryModels(apiKey: string, prompt: string, options: GenerateOptions): Promise<string> {
+  const ready = geminiModels().filter((model) => (cooldownUntil.get(model) ?? 0) <= Date.now());
+  if (ready.length === 0) {
+    throw new GeminiError("Gemini rate limit reached on every model. Try again in a moment.", 429, "rate_limited");
+  }
+
+  let lastError: GeminiError | undefined;
+  for (const model of ready) {
+    try {
+      return await attempt(apiKey, model, prompt, options);
+    } catch (error) {
+      if (!(error instanceof GeminiError)) throw error;
+      if (error.code === "rate_limited") {
+        cooldownUntil.set(model, Date.now() + (error.cooldownMs || DEFAULT_COOLDOWN_MS));
+      } else if (!error.retryable) {
+        throw error;
+      }
+      if (options.signal?.aborted) throw error;
+      if (!lastError?.retryable) lastError = error;
+    }
+  }
+  throw lastError as GeminiError;
 }
 
 function timedOut() {
@@ -83,19 +159,19 @@ function timedOut() {
 }
 
 /** One request, ended early by attemptTimeoutMs; running out of time counts as a temporary failure. */
-async function attempt(apiKey: string, prompt: string, options: GenerateOptions): Promise<string> {
+async function attempt(apiKey: string, model: string, prompt: string, options: GenerateOptions): Promise<string> {
   const signals = [options.signal, options.attemptTimeoutMs ? AbortSignal.timeout(options.attemptTimeoutMs) : undefined].filter((signal): signal is AbortSignal => Boolean(signal));
   const signal = signals.length > 1 ? AbortSignal.any(signals) : signals[0];
   try {
-    return await requestText(apiKey, prompt, { ...options, signal });
+    return await requestText(apiKey, model, prompt, { ...options, signal });
   } catch (error) {
     if (signal?.aborted && !(error instanceof GeminiError)) throw timedOut();
     throw error;
   }
 }
 
-async function requestText(apiKey: string, prompt: string, options: GenerateOptions): Promise<string> {
-  const response = await fetch(`${API_BASE}/${geminiModel()}:generateContent`, {
+async function requestText(apiKey: string, model: string, prompt: string, options: GenerateOptions): Promise<string> {
+  const response = await fetch(`${API_BASE}/${model}:generateContent`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
     body: JSON.stringify({
@@ -111,7 +187,7 @@ async function requestText(apiKey: string, prompt: string, options: GenerateOpti
 
   const data = await response.json().catch(() => ({})) as GenerateContentResponse;
   if (response.status === 429) {
-    throw new GeminiError("Gemini rate limit reached. Try again in a moment.", 429, "rate_limited");
+    throw new GeminiError("Gemini rate limit reached. Try again in a moment.", 429, "rate_limited", false, rateLimitCooldownMs(data.error, Date.now()));
   }
   if (!response.ok) {
     throw new GeminiError(data.error?.message ?? `Gemini request failed (${response.status}).`, response.status, "request_failed", response.status >= 500);

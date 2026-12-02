@@ -152,6 +152,7 @@ cp .env.example frontend/.env.local
 | `SESSION_SECRET` | Yes | Long random value used to encrypt stored Google tokens |
 | `GEMINI_API_KEY` | Yes, for AI replies | Gemini API key |
 | `GEMINI_MODEL` | No | Overrides the default model |
+| `GEMINI_MODELS` | No | Comma-separated fallback chain, best first (e.g. `gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3.8-flash`). A model that answers 429 is skipped for a while and the request goes to the next one. Takes precedence over `GEMINI_MODEL`. |
 | `DATABASE_POOL_MAX` | No | Connection-pool limit (default 5) |
 
 Generate a `SESSION_SECRET` on any system with:

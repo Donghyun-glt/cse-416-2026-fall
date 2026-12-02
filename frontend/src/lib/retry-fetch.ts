@@ -12,15 +12,20 @@ function wait(ms: number, signal?: AbortSignal | null) {
 export type RetryOptions = {
   /** Attempts in all, the first one included. */
   attempts: number;
-  /** Longest wait between attempts, whatever Retry-After asks for. */
+  /** Longest wait between attempts, whatever Retry-After asks for (jitter included). */
   maxWaitSeconds: number;
   /** Called before each wait, with the number of the attempt about to be made. */
   onRetry?: (nextAttempt: number, waitSeconds: number) => void;
 };
 
+/** Retry-After plus up to half as much again, chosen at random, so clients rate limited at the same moment do not all come back at the same moment. */
+function withJitter(seconds: number) {
+  return seconds * (1 + Math.random() * 0.5);
+}
+
 /**
  * fetch that tries again when the server answers with a Retry-After header, waiting that
- * long (capped) between attempts. Stops at once when `init.signal` is aborted.
+ * long plus a little random jitter (capped) between attempts. Stops at once when `init.signal` is aborted.
  * Returns the last response; the caller reads its body. `init.body` must be reusable
  * (a string), since it is sent again.
  */
@@ -30,7 +35,7 @@ export async function fetchWithRetry(input: string, init: RequestInit, { attempt
     const retryAfter = Number(response.headers.get("Retry-After"));
     if (response.ok || attempt >= attempts || !(retryAfter > 0)) return response;
     await response.body?.cancel().catch(() => {});
-    const seconds = Math.min(retryAfter, maxWaitSeconds);
+    const seconds = Math.min(withJitter(retryAfter), maxWaitSeconds);
     onRetry?.(attempt + 1, seconds);
     await wait(seconds * 1000, init.signal);
   }
