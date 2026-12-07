@@ -39,8 +39,9 @@ export default function PrivacyPolicy() {
         <ul>
           <li>Message content is processed to display your mail, classify priority, suggest replies, and identify possible appointments or deadlines.</li>
           <li>When AI features run, relevant message content is sent to Google Gemini to generate reply drafts, identify important instructions, and suggest calendar events. Opening an eligible received message starts content analysis; generated analysis can be kept temporarily in server memory for up to 10 minutes. Suggestions do not send mail or create calendar events until you approve the action.</li>
-          <li>We do not use your data for advertising, sell it, or use it to train AI models.</li>
-          <li>No person reads your messages, unless you explicitly ask us to for support, it is needed for security purposes, or the law requires it.</li>
+          <li>We do not use your data for advertising or sell it, and MailFlow does not use it to train AI models of its own.</li>
+          <li>MailFlow is currently an early (MVP) release and uses the free plan of the Gemini API. Under Google&apos;s policy for the free plan, the content sent for an AI feature, and the response generated from it, may be used by Google to improve its products and for AI training. Google separates this data from your Google Account first. We plan to move to a paid plan after launch, which Google handles differently. If a message is especially sensitive, you may prefer not to use AI features on it.</li>
+          <li>No one on the MailFlow team reads your messages, unless you explicitly ask us to for support, it is needed for security purposes, or the law requires it.</li>
         </ul>
       </section>
 
@@ -93,8 +94,9 @@ export default function PrivacyPolicy() {
       <section>
         <h2>Sharing</h2>
         <p>
-          Google Gemini processes relevant message content for AI features. Our hosting and database providers
-          process data on our behalf to run the service. We do not sell your Google user data.
+          Google Gemini processes relevant message content for AI features, under the free-plan policy described above.
+          Our hosting and database providers process data on our behalf to run the service. We do not sell your
+          Google user data.
         </p>
       </section>
 

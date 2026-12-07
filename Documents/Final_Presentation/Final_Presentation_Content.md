@@ -22,7 +22,7 @@ The assignment has requirements the current state does not fully meet yet. Deal 
 | 6 | "The final source code … should be in the main branch." | On 2026-11-30 the latest changes (suggested-event key hashing, analysis of self-sent mail, this file) were not yet committed. | **[CHECK]** Commit them, push to GitHub, run `scripts/hash-calendar-keys.mjs --apply` against the production database, confirm the Vercel production deployment is built from the final commit, and re-run `npm test`, `npm run lint`, `npm run build` on it. |
 | 7 | Architecture diagrams | `Documents/UML_Diagrams/MailFlowAI-Architecture-Current.png`, `-DataModel-Current.png` and `-Deployment-Tentative.png` were made for the Software Design Document when the app still used SQLite and had no AI or Calendar features. | Redraw them for the slides from sections 6–7 below. |
 | 8 | Special accounts | MailFlow has no admin or special accounts. | Nothing to email the instructor. Say so in the report. |
-| 9 | Privacy claims must match the product (section 8) | The Privacy Policy says data is not used "to train AI models", while the README says the Gemini free tier is used; there is no in-app account deletion; event keys stored before they were hashed must be converted (`scripts/hash-calendar-keys.mjs --apply`). | **[CHECK]** Resolve or disclose the items in section 8.7 before the talk. |
+| 9 | Privacy claims must match the product (section 8) | The Privacy Policy, README, and User Manual now describe the Gemini free plan and Google's policy for it (2026-12-07). Still open: no in-app account deletion; event keys stored before they were hashed must be converted (`scripts/hash-calendar-keys.mjs --apply`). | **[CHECK]** Confirm `hash-calendar-keys.mjs --apply` was run on production; present the email-based deletion process clearly. |
 
 ---
 
@@ -267,7 +267,7 @@ Legend: **Encrypted** = AES-256-GCM with the user's own key. **Hashed** = keyed 
 | **Neon (PostgreSQL hosting)** | The database contents in section 8.2 (content only as ciphertext or keyed hashes) | Storage |
 | **Vercel (hosting)** | Runs the server; holds the secret keys as environment variables; keeps request logs | Hosting |
 
-**[CHECK] before presenting — Gemini data use.** The README says the project uses the Gemini **free tier**. Google's Gemini API terms treat free ("unpaid") use differently from paid use with respect to using submitted content to improve Google's products. The Privacy Policy says MailFlow does not use data "to train AI models". Read the current Gemini API terms, confirm which tier the production key uses, and make sure the policy and the talk describe the provider's handling accurately (for example, by moving production to a paid key, or by disclosing it).
+**Gemini data use (decided 2026-12-07: MVP stays on the free plan, disclosed, with a move to a paid plan after launch).** The production key uses the Gemini free plan. Google's Gemini API Additional Terms (ai.google.dev/gemini-api/terms) say that for unpaid use Google may use the content sent and the responses generated to improve its products and machine learning technologies, and that reviewers may read it after it is separated from the Google Account, API key, and Cloud project. For paid use, Google does not use prompts or responses to improve its products. The Privacy Policy, README, and User Manual describe this in the same way, and say MailFlow itself does not train AI models. **Suggested wording for the talk:** "We are at the MVP stage on the free plan. Under Google's policy for the free plan, the content sent for an AI feature may be used to improve Google's products. After launch we plan to move to a paid plan."
 
 ### 8.5 How the data is protected
 
@@ -299,7 +299,7 @@ Legend: **Encrypted** = AES-256-GCM with the user's own key. **Hashed** = keyed 
 
 | Gap | Suggestion |
 | --- | --- |
-| Gemini free tier vs. "not used to train AI models" | Section 8.4 [CHECK]. |
+| Gemini free plan: Google may use content sent for AI features to improve its products | Described in the Privacy Policy, README, and User Manual (section 8.4). Planned: move to a paid plan after launch. |
 | No in-app full account deletion | Add a "Delete my MailFlow data" button, or present the email process clearly. |
 | Privacy Policy lists only some mailbox changes ("read, star, Trash") | It does not mention sending, drafts, archive, and spam, which MailFlow now also does on the user's request; and it does not mention recipient suggestions kept in server memory. Update the policy. |
 | AI analysis results are kept until deletion is requested | Consider an automatic expiry for old `message_insights`, `reply_drafts`, and `todo_items`. |
@@ -419,7 +419,7 @@ From the code and documentation (fill in the open GitHub Issues as well, **[CHEC
 | Can MailFlow send email without me? | No. Sending and creating calendar events always require the user's click. |
 | Do you store my emails? | No copies of emails or attachments. MailFlow stores its own results (priorities, AI summaries and suggested events, reply drafts, to-dos, optional personalization); the content parts are encrypted with a key unique to the account, or stored only as a keyed hash where they must be matched. Details: section 8.2. |
 | Can your developers read my data? | They can see the email address and name, message IDs, priority labels, dates, and statuses. Summaries, drafts, suggested events, to-do text, and personalization are ciphertext (or hashes) without the server key. Google tokens additionally need the user's own cookie. |
-| Does my email go to an AI company? | Yes, only when an AI feature runs: the email's text goes to Google Gemini. Attachments are not sent. [CHECK] the Gemini tier and data-use terms (section 8.4). |
+| Does my email go to an AI company? | Yes, only when an AI feature runs: the email's text goes to Google Gemini. Attachments are not sent. During the MVP on the free plan, Google may use that content to improve its products, including AI training (section 8.4); the Privacy Policy says so, and we plan to move to a paid plan after launch. |
 | How do I delete my data? | Settings deletes personalization; logout deletes the session; revoke access in your Google Account; for the rest, email the team (deleted within 30 days). |
 | Who can read my Google tokens? | They are encrypted with a key that also depends on the user's own session cookie, which the database does not hold. |
 | Why can't everyone sign up? | `gmail.modify` is a restricted Google scope. Until Google verifies the app, it runs in Testing mode for listed test users. |

@@ -109,7 +109,7 @@ These instructions are written for **Windows 10/11 (PowerShell)** and **macOS / 
 - [Node.js 22 LTS](https://nodejs.org/) (includes npm 10) and Git
 - A PostgreSQL database. A free [Neon](https://neon.tech/) project is the simplest option; a local PostgreSQL 17 server also works.
 - A Google Cloud project with the Gmail API and Google Calendar API enabled and a web OAuth client. See [frontend/README.md](frontend/README.md) for the step-by-step setup.
-- A Google Gemini API key from [Google AI Studio](https://aistudio.google.com) (the free tier is enough).
+- A Google Gemini API key from [Google AI Studio](https://aistudio.google.com) (the free tier is enough). Note: the MVP runs on the free plan. Under Google's policy for the free plan, the content sent for an AI feature may be used by Google to improve its products, including AI training. We plan to move to a paid plan after launch, which Google handles differently.
 
 Team members can ask a teammate for the shared development credentials instead of creating new ones.
 

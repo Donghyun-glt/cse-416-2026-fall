@@ -127,6 +127,7 @@ Open the account button at the top right and choose **Settings**.
 - **AI can be wrong.** Summaries, priorities, suggested events, and reply drafts are suggestions. Check the original email before you rely on one.
 - **You stay in control.** MailFlow sends an email or creates a calendar event only when you click the button.
 - **Your mail stays in Gmail.** Changes you make here (read, star, archive, delete, drafts) appear in Gmail too.
+- **AI and privacy:** when an AI feature runs, the email's text is sent to Google Gemini. MailFlow is an early (MVP) release on Gemini's free plan, where Google may use the content sent for an AI feature to improve its products, including AI training. We plan to move to a paid plan after launch. For an especially sensitive message, you may prefer not to use AI features.
 - **Privacy:** see the [Privacy Policy](https://cse-416-2026-fall.vercel.app/privacy) and [Terms](https://cse-416-2026-fall.vercel.app/terms).
 
 ## 11. Problems
