@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
-const loadTodo = () => { const e = {}; require('node:vm').runInNewContext(require('typescript').transpileModule(require('node:fs').readFileSync(require('node:path').resolve(__dirname, '../src/lib/summary-todo.ts'), 'utf8'), { compilerOptions: { module: 1, target: 9 } }).outputText, { exports: e, require: (name) => require(name === './calendar-suggestion' ? '../src/lib/calendar-suggestion.ts' : name === './user-about' ? '../src/lib/user-about.ts' : name) }); return e; };
+const loadTodo = () => { const e = {}; require('node:vm').runInNewContext(require('typescript').transpileModule(require('node:fs').readFileSync(require('node:path').resolve(__dirname, '../src/lib/summary-todo.ts'), 'utf8'), { compilerOptions: { module: 1, target: 9 } }).outputText, { exports: e, Date, require: (name) => require(name === './calendar-suggestion' ? '../src/lib/calendar-suggestion.ts' : name === './user-about' ? '../src/lib/user-about.ts' : name) }); return e; };
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const ts = require('typescript');
@@ -9,7 +9,7 @@ const path = require('node:path');
 const { NextRequest } = require('next/server');
 function load(file, imports) {
  const exported = {};
- vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.resolve(__dirname, '../src', file), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: exported, require: (name) => imports[name] ?? require(name), console, AbortSignal });
+ vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.resolve(__dirname, '../src', file), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: exported, Date, require: (name) => imports[name] ?? require(name), console, AbortSignal });
  return exported;
 }
 class GeminiError extends Error { constructor(message, status, code, retryable = false) { super(message); this.status = status; this.code = code; this.retryable = retryable; } }
@@ -115,6 +115,7 @@ const meeting = {
 const meetingTodo = { ask: 'attendance', task: 'Attend the Zoom interview.', taskEvidence: meeting.quote, dueDate: '2026-12-01', dueEvidence: '12월 1일 화요일 오전 9시반', needsReply: true, replyEvidence: '가능 여부를 회신해 주세요.', mailKind: 'Professor interview scheduling', audience: '', audienceEvidence: '', audienceScope: 'personal', audienceFit: 'not_stated', profileEvidence: '', interestMatch: false, interestEvidence: '', pastAnswerId: '' };
 const analyse = async (route) => (await route.POST(request(), { params: Promise.resolve({ id: 'm1' }) })).json();
 const { mock } = require('node:test');
+// The route and its helpers run in vm contexts that have their own Date, so the mocked clock is handed to them explicitly (see `load`).
 const at = (iso, work) => async () => { mock.timers.enable({ apis: ['Date'], now: new Date(iso) }); try { await work(); } finally { mock.timers.reset(); } };
 
 test("the user's own reply does not supersede a message: its appointment stays, only the wait for a reply is over", at('2026-11-27T01:00:00Z', async () => {
