@@ -110,6 +110,15 @@ test("denied consent returns an error and clears the OAuth attempt", async () =>
   assert.equal(route.sessions.size, 0);
 });
 
+// data-vault.ts as the session module sees it: same server secret, loaded the same way.
+function vaultModule(secret) {
+  const source = readFileSync(resolve(__dirname, "../src/lib/data-vault.ts"), "utf8");
+  const exports = {};
+  vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText,
+    { exports, Buffer, JSON, process: { env: { SESSION_SECRET: secret } }, require });
+  return exports;
+}
+
 function sessionModule(secret, query = async () => ({ rows: [] })) {
   const source = readFileSync(resolve(__dirname, "../src/lib/gmail-session.ts"), "utf8");
   const compiled = ts.transpileModule(source, {
@@ -120,6 +129,7 @@ function sessionModule(secret, query = async () => ({ rows: [] })) {
     exports, Buffer, JSON, process: { env: { SESSION_SECRET: secret } },
     require(name) {
       if (name === "./postgres") return { query };
+      if (name === "./data-vault") return vaultModule(secret);
       if (name === "./google") return { createGoogleOAuthClient: () => { throw new Error("no Google calls in these tests"); } };
       return require(name);
     },
@@ -129,20 +139,20 @@ function sessionModule(secret, query = async () => ({ rows: [] })) {
 
 test("OAuth token encryption round-trips without exposing plaintext", () => {
   const { sealGmailTokens, openGmailTokens } = sessionModule("test-secret");
-  const sealed = sealGmailTokens({ access_token: "fake-access", refresh_token: "fake-refresh", id_token: "large" });
+  const sealed = sealGmailTokens({ access_token: "fake-access", refresh_token: "fake-refresh", id_token: "large" }, "cookie-a");
   assert.ok(!sealed.includes("fake"));
-  const tokens = openGmailTokens(sealed);
+  const tokens = openGmailTokens(sealed, "cookie-a");
   assert.equal(tokens.refresh_token, "fake-refresh");
   assert.equal(tokens.id_token, undefined);
 });
 
 test("tampered or foreign session cookies are rejected", () => {
   const { sealGmailTokens, openGmailTokens } = sessionModule("test-secret");
-  const sealed = sealGmailTokens({ refresh_token: "fake-refresh" });
+  const sealed = sealGmailTokens({ refresh_token: "fake-refresh" }, "cookie-a");
   const tampered = `${sealed.slice(0, -2)}${sealed.endsWith("A") ? "B" : "A"}A`;
-  assert.equal(openGmailTokens(tampered), undefined);
-  assert.equal(openGmailTokens("not-a-session"), undefined);
-  assert.equal(sessionModule("other-secret").openGmailTokens(sealed), undefined);
+  assert.equal(openGmailTokens(tampered, "cookie-a"), undefined);
+  assert.equal(openGmailTokens("not-a-session", "cookie-a"), undefined);
+  assert.equal(sessionModule("other-secret").openGmailTokens(sealed, "cookie-a"), undefined);
 });
 
 test("logout ends only the current session and expires its cookies on every retry", async () => {
@@ -194,7 +204,12 @@ test("stored tokens are bound to the session cookie, not only to the server secr
   const sealed = sealGmailTokens({ refresh_token: "fake-refresh" }, "cookie-a");
   assert.equal(openGmailTokens(sealed, "cookie-a").refresh_token, "fake-refresh");
   assert.equal(openGmailTokens(sealed, "cookie-b"), undefined);
-  assert.equal(openGmailTokens(sealed), undefined); // The server secret alone is not enough.
-  // Sessions created before this change still open until they expire.
-  assert.equal(openGmailTokens(sealGmailTokens({ refresh_token: "old" }), "cookie-a").refresh_token, "old");
+  assert.equal(openGmailTokens(sealed, ""), undefined); // The server secret alone is not enough.
+});
+
+test("a value sealed for a user's data cannot be opened as a session, and the reverse", () => {
+  const { sealGmailTokens, openGmailTokens } = sessionModule("test-secret");
+  const vault = vaultModule("test-secret");
+  assert.equal(openGmailTokens(vault.seal(1, "oauth_sessions.token_ciphertext", JSON.stringify({ refresh_token: "x" })), "cookie-a"), undefined);
+  assert.equal(vault.open(1, "oauth_sessions.token_ciphertext", sealGmailTokens({ refresh_token: "x" }, "cookie-a")), null);
 });

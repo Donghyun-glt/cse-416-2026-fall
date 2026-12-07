@@ -46,6 +46,25 @@ test("lookup tokens match the same text for one user without revealing it", asyn
   assert.ok(!token.includes("English")); assert.equal(lookupToken(7, "reply_drafts.instructions", ""), "");
 });
 
+test("sign-in sessions open only with the same cookie and the same server key", async () => {
+  const { sealSession, openSession, seal } = await vault;
+  const stored = sealSession("cookie-a", { refresh_token: "fake-refresh" });
+  assert.match(stored, /^enc:v1:/); assert.ok(!stored.includes("fake"));
+  assert.deepEqual(openSession("cookie-a", stored), { refresh_token: "fake-refresh" });
+  assert.equal(openSession("cookie-b", stored), undefined); // Another browser's cookie.
+  assert.equal(openSession("cookie-a", "plain text"), undefined); // Never accepts unsealed text.
+  assert.equal(openSession("cookie-a", seal(7, "oauth_sessions.token_ciphertext", "{}")), undefined); // A user's data is not a session.
+});
+
+test("only the vault touches a cipher", () => {
+  const { readdirSync, statSync } = require("node:fs");
+  const files = [];
+  const walk = (dir) => readdirSync(dir).forEach((name) => { const path = resolve(dir, name); statSync(path).isDirectory() ? walk(path) : /\.tsx?$/.test(name) && files.push(path); });
+  walk(resolve(__dirname, "../src"));
+  const users = files.filter((file) => /createCipheriv|createDecipheriv/.test(readFileSync(file, "utf8"))).map((file) => require("node:path").basename(file));
+  assert.deepEqual(users, ["data-vault.ts"]);
+});
+
 test("every content column is written through the vault, never as plain text", () => {
   const db = readFileSync(resolve(__dirname, "../src/lib/mailflow-db.ts"), "utf8");
   for (const column of ["reply_drafts.draft", "reply_panel_states.draft", "reply_panel_states.instructions", "message_insights.analysis", "calendar_event_states.details", "user_about.", "todo_items.task", "todo_items.triage", "summary_answers.text"]) {

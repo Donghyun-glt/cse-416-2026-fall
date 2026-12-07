@@ -8,6 +8,8 @@
 //   user key    = HKDF(master key, user id)   -> one user's key opens nobody else's rows
 //   each value  = AES-256-GCM, bound to its table/column/row ("context"), so a
 //                 ciphertext copied into another row or column does not decrypt.
+// Sign-in tokens use the same cipher with a key that also depends on the browser's
+// session cookie (see sealSession). This file is the only place that touches a cipher.
 // What this cannot stop: someone who holds the server key as well, or who can
 // deploy server code. No I/O here, so it can be unit-tested and used by scripts.
 import { createCipheriv, createDecipheriv, createHash, createHmac, hkdfSync, randomBytes } from "node:crypto";
@@ -36,13 +38,29 @@ function userKey(userId: number) {
 
 export const isSealed = (value: unknown): value is string => typeof value === "string" && value.startsWith(PREFIX);
 
-/** Encrypts one value for one user. `context` names where it is stored, e.g. "todo_items.task:<message id>". */
-export function seal(userId: number, context: string, plaintext: string) {
+function encrypt(key: Buffer, context: string, plaintext: string) {
   const iv = randomBytes(IV_LENGTH);
-  const cipher = createCipheriv("aes-256-gcm", userKey(userId), iv);
+  const cipher = createCipheriv("aes-256-gcm", key, iv);
   cipher.setAAD(Buffer.from(context, "utf8"));
   const encrypted = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
   return PREFIX + Buffer.concat([iv, cipher.getAuthTag(), encrypted]).toString("base64url");
+}
+
+/** Null when the value cannot be opened (wrong key or context, tampered, malformed). */
+function decrypt(key: Buffer, context: string, sealed: string): string | null {
+  try {
+    const data = Buffer.from(sealed.slice(PREFIX.length), "base64url");
+    if (data.length < IV_LENGTH + TAG_LENGTH) return null;
+    const decipher = createDecipheriv("aes-256-gcm", key, data.subarray(0, IV_LENGTH));
+    decipher.setAAD(Buffer.from(context, "utf8"));
+    decipher.setAuthTag(data.subarray(IV_LENGTH, IV_LENGTH + TAG_LENGTH));
+    return Buffer.concat([decipher.update(data.subarray(IV_LENGTH + TAG_LENGTH)), decipher.final()]).toString("utf8");
+  } catch { return null; }
+}
+
+/** Encrypts one value for one user. `context` names where it is stored, e.g. "todo_items.task:<message id>". */
+export function seal(userId: number, context: string, plaintext: string) {
+  return encrypt(userKey(userId), context, plaintext);
 }
 
 /**
@@ -53,14 +71,27 @@ export function seal(userId: number, context: string, plaintext: string) {
 export function open(userId: number, context: string, stored: string | null | undefined): string | null {
   if (stored === null || stored === undefined) return null;
   if (!isSealed(stored)) return stored;
-  try {
-    const data = Buffer.from(stored.slice(PREFIX.length), "base64url");
-    if (data.length < IV_LENGTH + TAG_LENGTH) return null;
-    const decipher = createDecipheriv("aes-256-gcm", userKey(userId), data.subarray(0, IV_LENGTH));
-    decipher.setAAD(Buffer.from(context, "utf8"));
-    decipher.setAuthTag(data.subarray(IV_LENGTH, IV_LENGTH + TAG_LENGTH));
-    return Buffer.concat([decipher.update(data.subarray(IV_LENGTH + TAG_LENGTH)), decipher.final()]).toString("utf8");
-  } catch { return null; }
+  return decrypt(userKey(userId), context, stored);
+}
+
+// ----- Sign-in sessions -----
+// The key depends on the session cookie, which the database never holds (it stores only a
+// hash of it). Stored tokens then cannot be opened from the database and the server key
+// alone: the user's own cookie is needed too.
+const SESSION_CONTEXT = "oauth_sessions.token_ciphertext";
+function sessionKey(sessionId: string) {
+  return Buffer.from(hkdfSync("sha256", masterKey(), Buffer.from(sessionId, "utf8"), "mailflow:oauth-session", 32));
+}
+
+export function sealSession(sessionId: string, value: unknown) {
+  return encrypt(sessionKey(sessionId), SESSION_CONTEXT, JSON.stringify(value));
+}
+/** Undefined when the value is not a session sealed with this cookie and this server key. */
+export function openSession(sessionId: string, stored: string): unknown | undefined {
+  if (!isSealed(stored)) return undefined;
+  const text = decrypt(sessionKey(sessionId), SESSION_CONTEXT, stored);
+  if (text === null) return undefined;
+  try { return JSON.parse(text) as unknown; } catch { return undefined; }
 }
 
 /** For JSONB columns: the whole value becomes {"enc": "..."} so nothing inside it is readable or queryable. */

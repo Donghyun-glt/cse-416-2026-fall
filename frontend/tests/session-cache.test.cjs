@@ -44,11 +44,14 @@ function sessions({ userId = 3, expiresIn = 7 * DAY, tokenExpiresIn, refreshFail
       },
     };
   };
+  const vault = {};
+  vm.runInNewContext(ts.transpileModule(readFileSync(resolve(__dirname, "../src/lib/data-vault.ts"), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
+    { exports: vault, Buffer, JSON, process: { env: { SESSION_SECRET: "test-secret" } }, require });
   const source = readFileSync(resolve(__dirname, "../src/lib/gmail-session.ts"), "utf8");
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, {
     exports, Buffer, JSON, Date: FakeDate, process: { env: { SESSION_SECRET: "test-secret" } },
     console: { error: (...args) => errors.push(args.join(" ")) },
-    require: (name) => name === "./postgres" ? { query } : name === "./google" ? { createGoogleOAuthClient } : require(name),
+    require: (name) => name === "./postgres" ? { query } : name === "./google" ? { createGoogleOAuthClient } : name === "./data-vault" ? vault : require(name),
   });
   db.sealed = exports.sealGmailTokens({ access_token: "access", refresh_token: "refresh", ...(tokenExpiresIn === undefined ? {} : { expiry_date: clock.now + tokenExpiresIn }) }, SESSION);
   const lookups = () => db.queries.filter((sql) => sql.includes("RETURNING token_ciphertext")).length;

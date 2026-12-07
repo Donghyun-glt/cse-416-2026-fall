@@ -33,7 +33,8 @@ test("OAuth cookie contains an opaque identifier while encrypted tokens stay in 
   assert.match(session, /randomBytes\(32\)\.toString\("base64url"\)/);
   assert.match(session, /INSERT INTO oauth_sessions/);
   assert.match(session, /sessionHash\(sessionId\)/);
-  assert.match(session, /createCipheriv\("aes-256-gcm"/);
+  assert.match(session, /sealSession\(sessionId/); // Tokens are sealed by the vault, which holds the only cipher.
+  assert.match(source("src/lib/data-vault.ts"), /createCipheriv\("aes-256-gcm"/);
 });
 
 test("the reply panel state is stored once per user and message and removed with the user", () => {
