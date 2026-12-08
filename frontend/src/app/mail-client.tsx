@@ -1,17 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { GOOGLE_REAUTH_ATTEMPT_KEY } from "@/lib/google-login";
 import { MAIL_THEME_COOKIE, type MailTheme } from "@/lib/mail-theme";
 import { AccountMenu } from "./account-menu";
 import { ActionRail, viewIcons, type MailView } from "./action-rail";
 import { MobileTabBar } from "./mobile-tab-bar";
-import { GoogleLoginButton } from "./google-login-button";
 import { GoogleCalendar } from "./google-calendar";
 import { DailyBriefing } from "./daily-briefing";
 import { SummaryTodoList } from "./summary-todo-list";
 import { ComposeWindow, type ComposeDraft } from "./compose-window";
 import { comparePriority, type Priority } from "@/lib/mail-priority";
+import { Welcome } from "./welcome";
 import { MailDetail, formatSender, initials, shownAt, type Mail, type SavedDraft } from "./mail-detail";
 import { SearchBar, matchesSummarySearch } from "./search-bar";
 import { Avatar, SectionHead, chip, panel, panelPad, primaryButton, textButton } from "./ui";
@@ -78,12 +78,14 @@ function BrandMark({ className = "size-7" }: { className?: string }) {
 }
 
 /** Mark + "MailFlow AI" wordmark; "AI" is a lighter suffix of the same name, not a badge. */
-function Wordmark({ large = false }: { large?: boolean }) {
+function Wordmark({ large = false, onDark = false }: { large?: boolean; onDark?: boolean }) {
+  // On the welcome page's always-dark panel the colours are fixed light ones, in either theme.
+  const darkMark = { "--brand-mark": "#c9bfff", "--brand-mark-soft": "#8d7dff" } as CSSProperties;
   return (
-    <span className={`flex items-center ${large ? "justify-center gap-2.5" : "gap-2"}`}>
+    <span className={`flex items-center ${large ? "justify-center gap-2.5" : "gap-2"}`} style={onDark ? darkMark : undefined}>
       <BrandMark className={large ? "size-12" : undefined} />
-      <span className={`font-bold tracking-[-0.03em] text-foreground ${large ? "text-[26px]" : "text-[17px]"}`}>
-        Mail<span className="text-mail-accent">Flow</span><span className="ml-[0.28em] font-medium text-mail-muted">AI</span>
+      <span className={`font-bold tracking-[-0.03em] ${onDark ? "text-white" : "text-foreground"} ${large ? "text-[26px]" : "text-[17px]"}`}>
+        Mail<span className={onDark ? "text-[#c9bfff]" : "text-mail-accent"}>Flow</span><span className={`ml-[0.28em] font-medium ${onDark ? "text-white/70" : "text-mail-muted"}`}>AI</span>
       </span>
     </span>
   );
@@ -824,14 +826,9 @@ export function MailClient({ initialConnected, initialTheme, loginError }: {
 
   if (!connected) {
     return (
-      <main data-mail-theme={theme} className="mail-canvas flex min-h-screen items-center justify-center p-6 text-foreground">
-        <div className={`${panel} w-full max-w-md p-10 text-center`}>
-          <Wordmark large />
-          <h1 className="mt-6 text-[30px] leading-tight tracking-[-0.04em]">Welcome to MailFlow AI</h1>
-          <p className="mt-3 text-sm leading-6 text-mail-muted">Connect Gmail to open your daily briefing and see new messages from today.</p>
-          <GoogleLoginButton initialError={loginError} />
-        </div>
-      </main>
+      <div data-mail-theme={theme}>
+        <Welcome brand={<Wordmark onDark />} loginError={loginError} />
+      </div>
     );
   }
 
