@@ -6,9 +6,10 @@ import { CONTACT_EMAIL } from "./legal-page";
 import { GoogleLoginButton } from "./google-login-button";
 
 /**
- * The page a visitor sees before signing in: the main features to page through on the
- * left (made of small sample cards, no real mail), and sign-in with a short "how to start" on
- * the right. The left side is always dark so it looks the same in the light and dark themes.
+ * The page a visitor sees before signing in: a dark gradient page with the main features to
+ * page through on the left (small sample cards, no real mail) and a frosted sign-in card with
+ * a short "how to start" on the right. It is always dark, so it looks the same in the light and
+ * dark themes.
  */
 
 const card = "rounded-2xl bg-white p-4 text-[#252521] shadow-[0_8px_24px_rgba(8,6,30,0.28)]";
@@ -223,51 +224,92 @@ const steps = [
   { title: "Open your Daily Briefing", text: "Today’s mail is already sorted. Open Summary, Calendar or Write with AI from the bar at the bottom." },
 ];
 
+function Wave() {
+  return (
+    <svg viewBox="0 0 1440 420" preserveAspectRatio="none" aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-[34vh] min-h-56 w-full">
+      <defs>
+        <linearGradient id="welcome-wave-a" x1="0" x2="1" y1="0" y2="0">
+          <stop offset="0" stopColor="#e0569b" />
+          <stop offset="0.5" stopColor="#7a63ec" />
+          <stop offset="1" stopColor="#b9aaff" />
+        </linearGradient>
+        <linearGradient id="welcome-wave-b" x1="0" x2="1" y1="0" y2="0">
+          <stop offset="0" stopColor="#5944d8" />
+          <stop offset="1" stopColor="#e0569b" />
+        </linearGradient>
+      </defs>
+      <path d="M0 150 C 260 40, 470 60, 700 170 S 1160 330, 1440 120 L1440 420 L0 420 Z" fill="url(#welcome-wave-b)" opacity="0.35" />
+      <path d="M0 250 C 240 150, 520 130, 760 230 S 1210 360, 1440 230 L1440 420 L0 420 Z" fill="url(#welcome-wave-a)" opacity="0.55" />
+    </svg>
+  );
+}
+
+const navLink = "text-[13px] font-semibold text-white/80 transition hover:text-white";
+
 export function Welcome({ brand, loginError }: { brand: ReactNode; loginError?: string }) {
   return (
-    <main className="grid min-h-screen lg:grid-cols-[1.25fr_1fr]">
-      <div className="relative overflow-hidden bg-[#1b1740] px-6 py-8 text-white sm:px-10 lg:px-14 lg:py-12" style={{ backgroundImage: "radial-gradient(circle at 12% 8%, rgba(151,132,255,0.28), transparent 28rem), radial-gradient(circle at 90% 85%, rgba(123,202,255,0.14), transparent 26rem)" }}>
-        <div className="mx-auto max-w-3xl">
+    <main
+      className="relative isolate min-h-screen overflow-hidden bg-[#150f33] text-white"
+      style={{ backgroundImage: "radial-gradient(circle at 6% 4%, rgba(224,86,155,0.38), transparent 30rem), radial-gradient(circle at 72% 6%, rgba(89,68,216,0.5), transparent 34rem), linear-gradient(165deg, #1d1448 0%, #150f33 62%)" }}
+    >
+      <Wave />
+      <div className="mx-auto flex min-h-screen max-w-7xl flex-col px-6 py-6 sm:px-10 lg:px-14">
+        <header className="flex items-center justify-between gap-4">
           {brand}
-          <h1 className="mt-8 text-[34px] font-extrabold leading-[1.1] tracking-[-0.035em] sm:text-[44px]">
-            Your inbox, sorted by what <span className="rounded-md bg-[#e4e0fb] px-1.5 text-[#2b2270] [box-decoration-break:clone]">needs you today</span>.
-          </h1>
-          <p className="mt-4 max-w-xl text-[16px] leading-relaxed text-white/75">MailFlow AI sits on top of your Gmail. It sorts the day’s mail, pulls out deadlines and replies, and helps you write back. Flip through what it does.</p>
-          <FeatureTour />
-        </div>
-      </div>
+          <nav aria-label="Site" className="flex items-center gap-5">
+            <Link href="/privacy" className={`${navLink} hidden sm:inline`}>Privacy</Link>
+            <Link href="/terms" className={`${navLink} hidden sm:inline`}>Terms</Link>
+            <Link href="/demo" className="rounded-xl border border-white/70 px-4 py-2 text-[13px] font-bold text-white transition hover:bg-white/10">Try the demo</Link>
+          </nav>
+        </header>
 
-      <div className="mail-canvas flex flex-col justify-between text-foreground px-6 py-8 sm:px-10 lg:px-12 lg:py-12">
-        <div className="mx-auto w-full max-w-md">
-          <h2 className="text-[30px] font-extrabold tracking-[-0.03em]">Sign in</h2>
-          <p className="mt-2 text-[15px] leading-relaxed text-mail-muted">Use your Google account. MailFlow never sees or stores your password.</p>
-          <GoogleLoginButton initialError={loginError} />
-
-          <p className="mt-5 rounded-xl bg-mail-muted-surface px-4 py-3 text-[13px] leading-relaxed text-mail-muted">
-            MailFlow is an early release, so sign-in is open to registered test users. If Google says access is blocked for your account, email{" "}
-            <a href={`mailto:${CONTACT_EMAIL}`} className="font-bold text-mail-accent hover:underline">{CONTACT_EMAIL}</a> and we will add you.
-          </p>
-
-          <div className="mt-9 border-t border-mail-line pt-7">
-            <h3 className="text-[18px] font-extrabold tracking-[-0.02em]">New here? How to start</h3>
-            <ol className="mt-4 space-y-4">
-              {steps.map((step, position) => (
-                <li key={step.title} className="flex gap-3.5">
-                  <span className="grid size-7 shrink-0 place-items-center rounded-full bg-mail-accent-tint text-[13px] font-extrabold text-mail-accent">{position + 1}</span>
-                  <span>
-                    <span className="block text-[15px] font-bold">{step.title}</span>
-                    <span className="block text-[13px] leading-relaxed text-mail-muted">{step.text}</span>
-                  </span>
-                </li>
-              ))}
-            </ol>
-            <p className="mt-6 text-[14px] text-mail-muted">Want to look around first? <Link href="/demo" className="font-bold text-mail-accent hover:underline">Try the demo</Link>, no sign-in needed.</p>
+        <div className="grid flex-1 items-center gap-10 py-10 lg:grid-cols-[1.3fr_1fr] lg:gap-14 lg:py-8">
+          <div className="min-w-0">
+            <h1 className="text-[44px] font-extrabold leading-[1.05] tracking-[-0.04em] sm:text-[60px]">Welcome</h1>
+            <p className="mt-2 text-[22px] font-bold leading-snug tracking-[-0.02em] sm:text-[26px]">
+              Your inbox, sorted by what <span className="rounded-md bg-[#e4e0fb] px-1.5 text-[#2b2270] [box-decoration-break:clone]">needs you today</span>.
+            </p>
+            <p className="mt-4 max-w-xl text-[16px] leading-relaxed text-white/75">MailFlow AI sits on top of your Gmail. It sorts the day’s mail, pulls out deadlines and replies, and helps you write back. Flip through what it does.</p>
+            <FeatureTour />
           </div>
+
+          <section aria-labelledby="welcome-signin" className="mx-auto w-full max-w-md rounded-[28px] border border-white/20 bg-white/10 p-7 shadow-[0_24px_60px_rgba(8,6,30,0.45)] backdrop-blur-xl sm:p-8">
+            <div className="mx-auto grid size-16 place-items-center rounded-full bg-white/15 text-white" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="size-8">
+                <rect x="3" y="5" width="18" height="14" rx="3" />
+                <path d="m4 7.5 8 5.5 8-5.5" />
+              </svg>
+            </div>
+            <h2 id="welcome-signin" className="mt-5 text-center text-[26px] font-extrabold tracking-[-0.03em]">Sign in</h2>
+            <p className="mt-2 text-center text-[14px] leading-relaxed text-white/70">Use your Google account. MailFlow never sees or stores your password.</p>
+            <div className="[&>div>a]:mt-6 [&>div>a]:flex [&>div>a]:w-full [&>div>a]:justify-center [&>div>a]:py-3.5 [&>div>a]:shadow-[0_8px_24px_rgba(89,68,216,0.45)]">
+              <GoogleLoginButton initialError={loginError} />
+            </div>
+
+            <p className="mt-5 rounded-xl bg-white/10 px-4 py-3 text-[12.5px] leading-relaxed text-white/75">
+              MailFlow is an early release, so sign-in is open to registered test users. If Google says access is blocked for your account, email{" "}
+              <a href={`mailto:${CONTACT_EMAIL}`} className="font-bold text-[#d9d2ff] underline-offset-2 hover:underline">{CONTACT_EMAIL}</a> and we will add you.
+            </p>
+
+            <div className="mt-6 border-t border-white/15 pt-5">
+              <h3 className="text-[15px] font-extrabold tracking-[-0.01em]">New here? How to start</h3>
+              <ol className="mt-3 space-y-3">
+                {steps.map((step, position) => (
+                  <li key={step.title} className="flex gap-3">
+                    <span className="grid size-6 shrink-0 place-items-center rounded-full bg-white/15 text-[12px] font-extrabold">{position + 1}</span>
+                    <span>
+                      <span className="block text-[14px] font-bold">{step.title}</span>
+                      <span className="block text-[12.5px] leading-relaxed text-white/65">{step.text}</span>
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </section>
         </div>
 
-        <footer className="mx-auto mt-10 w-full max-w-md text-[12px] leading-relaxed text-mail-muted">
-          <p>AI features use the Gemini API free plan. See the Privacy Policy for how content sent to it is handled.</p>
-          <p className="mt-2 flex gap-4"><Link href="/privacy" className="hover:underline">Privacy Policy</Link><Link href="/terms" className="hover:underline">Terms of Service</Link></p>
+        <footer className="pb-2 text-[12px] leading-relaxed text-white/80">
+          <p>AI features use the Gemini API free plan. See the <Link href="/privacy" className="underline-offset-2 hover:underline">Privacy Policy</Link> for how content sent to it is handled. <Link href="/terms" className="underline-offset-2 hover:underline">Terms of Service</Link></p>
         </footer>
       </div>
     </main>
