@@ -1164,7 +1164,7 @@ export function MailDetail({ message, myEmail, deleting, error, position, total,
     const header = `<div style="font:14px Arial,sans-serif;color:#202124;border-bottom:1px solid #ccc;padding:0 0 12px;margin:0 0 16px">
       <h2 style="font-size:20px;font-weight:400;margin:0 0 8px">${escape(message.subject)}</h2>
       <div><b>${escape(sender)}</b> &lt;${escape(address)}&gt;</div>
-      <div style="color:#5f6368">${escape(fullDate(message.date))}</div>
+      <div style="color:#5f6368">${escape(fullDate(shownAt(message)))}</div>
       ${message.to ? `<div style="color:#5f6368">To: ${escape(message.to)}</div>` : ""}
     </div>`;
     popup.document.open();
@@ -1267,7 +1267,7 @@ export function MailDetail({ message, myEmail, deleting, error, position, total,
                     <dt className="text-right text-mail-secondary">from:</dt><dd className="break-all"><b>{sender}</b> {address && `<${address}>`}</dd>
                     {message.to && <><dt className="text-right text-mail-secondary">to:</dt><dd className="break-all">{message.to}</dd></>}
                     {message.cc && <><dt className="text-right text-mail-secondary">cc:</dt><dd className="break-all">{message.cc}</dd></>}
-                    <dt className="text-right text-mail-secondary">date:</dt><dd>{fullDate(message.date)}</dd>
+                    <dt className="text-right text-mail-secondary">date:</dt><dd>{fullDate(shownAt(message))}</dd>
                     <dt className="text-right text-mail-secondary">subject:</dt><dd className="break-words">{message.subject}</dd>
                   </dl>
                 </div>
@@ -1383,7 +1383,7 @@ export function MailDetail({ message, myEmail, deleting, error, position, total,
                   className="flex h-4 items-center rounded-full bg-mail-muted-surface px-2 text-mail-secondary hover:bg-mail-hover"><span aria-hidden="true" className="-mt-1.5 text-base font-bold leading-none tracking-wider">…</span></button>
                 {quoteOpen && (
                   <div className="mt-2 border-l-2 border-mail-line pl-3 text-xs leading-5 text-mail-secondary">
-                    <p>{composeMode === "forward" ? "---------- Forwarded message ---------" : `On ${fullDate(message.date)}, ${sender} wrote:`}</p>
+                    <p>{composeMode === "forward" ? "---------- Forwarded message ---------" : `On ${fullDate(shownAt(message))}, ${sender} wrote:`}</p>
                     <p className="mt-1 line-clamp-3">{message.snippet}</p>
                     <p className="mt-1 text-mail-muted">The full original message is included when you send.</p>
                   </div>

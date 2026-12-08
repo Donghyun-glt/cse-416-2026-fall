@@ -35,3 +35,13 @@ test("sorts by priority and then newest first", async () => {
   assert.deepEqual(items.sort(comparePriority).map((item) => item.priority), ["urgent", "urgent", "fyi", "low"]);
   assert.equal(items[0].date, "2026-10-17T12:00:00Z");
 });
+
+test("within a priority, order follows the time Google received the message", async () => {
+  const { comparePriority } = await modulePromise;
+  // The older Date header was received later, so Gmail lists it first.
+  const items = [
+    { id: "a", priority: "fyi", date: "2026-10-17T12:00:00Z", receivedAt: Date.parse("2026-10-17T12:00:05Z") },
+    { id: "b", priority: "fyi", date: "2026-10-16T09:00:00Z", receivedAt: Date.parse("2026-10-17T12:30:00Z") },
+  ];
+  assert.deepEqual(items.sort(comparePriority).map((item) => item.id), ["b", "a"]);
+});

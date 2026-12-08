@@ -244,6 +244,9 @@ function Wave() {
   );
 }
 
+// Account requests go to Seunghoon (CONTACT_EMAIL); software issues and questions go to Donghyun.
+const SUPPORT_EMAIL = "donghyun.lim.2@stonybrook.edu";
+
 const navLink = "text-[13px] font-semibold text-white/80 transition hover:text-white";
 
 export function Welcome({ brand, loginError }: { brand: ReactNode; loginError?: string }) {
@@ -289,6 +292,8 @@ export function Welcome({ brand, loginError }: { brand: ReactNode; loginError?: 
             <p className="mt-5 rounded-xl bg-white/10 px-4 py-3 text-[12.5px] leading-relaxed text-white/75">
               MailFlow is an early release, so sign-in is open to registered test users. If Google says access is blocked for your account, email{" "}
               <a href={`mailto:${CONTACT_EMAIL}`} className="font-bold text-[#d9d2ff] underline-offset-2 hover:underline">{CONTACT_EMAIL}</a> and we will add you.
+              For software issues or questions, email{" "}
+              <a href={`mailto:${SUPPORT_EMAIL}`} className="font-bold text-[#d9d2ff] underline-offset-2 hover:underline">{SUPPORT_EMAIL}</a>.
             </p>
 
             <div className="mt-6 border-t border-white/15 pt-5">

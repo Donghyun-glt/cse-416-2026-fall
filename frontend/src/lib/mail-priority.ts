@@ -52,7 +52,12 @@ export function classifyPriority(message: Pick<gmail_v1.Schema$Message, "payload
   return classifyPriorityWithReason(message).priority;
 }
 
-export function comparePriority(a: { priority: Priority; date: string }, b: { priority: Priority; date: string }) {
+type Sortable = { priority: Priority; date: string; receivedAt?: number };
+
+// Newest first by the time Google received the message (what Gmail sorts and shows by), else its Date header.
+const sortTime = (message: Sortable) => message.receivedAt || Date.parse(message.date) || 0;
+
+export function comparePriority(a: Sortable, b: Sortable) {
   const rank = PRIORITIES.indexOf(a.priority) - PRIORITIES.indexOf(b.priority);
-  return rank || Date.parse(b.date) - Date.parse(a.date);
+  return rank || sortTime(b) - sortTime(a);
 }

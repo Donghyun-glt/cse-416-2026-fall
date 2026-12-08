@@ -5,7 +5,7 @@ import { flushSync } from "react-dom";
 import { candidateKeys, type CalendarSuggestion } from "@/lib/calendar-suggestion";
 import { requestMessageAnalysis } from "@/lib/message-analysis-request";
 import { PRIORITIES, type Priority } from "@/lib/mail-priority";
-import { formatSender, type Mail } from "./mail-detail";
+import { formatSender, shownAt, type Mail } from "./mail-detail";
 
 // What a briefing card shows beyond the list data: the AI summary and any event the
 // message suggests. Both are decided once on the server (the first time a message is
@@ -182,7 +182,7 @@ function BriefingCard({ message, insight, onOpen }: { message: Mail; insight: In
         <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current" aria-hidden="true" />Summarizing
       </span>}
       {message.unread && <><span className="h-1.5 w-1.5 shrink-0 rounded-full bg-mail-accent" aria-hidden="true" /><span className="sr-only">Unread</span></>}
-      <time className="shrink-0 text-mail-muted">{timeLabel(message.date)}</time>
+      <time className="shrink-0 text-mail-muted">{timeLabel(shownAt(message))}</time>
     </span>
     <b className={`mb-[5px] mt-2.5 block truncate text-sm ${message.unread ? "font-extrabold" : "font-bold"}`}>{message.subject || "(no subject)"}</b>
     {/* Gmail's snippet shows at once; the AI summary replaces it when it arrives. Both are
