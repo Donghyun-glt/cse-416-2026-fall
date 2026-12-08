@@ -2,6 +2,8 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 export const CONTACT_EMAIL = "seunghoon.jang@stonybrook.edu";
+// Software issues and questions (the terms page).
+export const SUPPORT_EMAIL = "donghyun.lim.2@stonybrook.edu";
 export const EFFECTIVE_DATE = "October 26, 2026";
 
 export function LegalPage({ title, children }: { title: string; children: ReactNode }) {

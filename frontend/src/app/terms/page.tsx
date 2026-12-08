@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CONTACT_EMAIL, LegalPage } from "../legal-page";
+import { LegalPage, SUPPORT_EMAIL } from "../legal-page";
 
 export const metadata: Metadata = {
   title: "Terms of Service | MailFlow AI",
@@ -66,7 +66,7 @@ export default function TermsOfService() {
         <p>
           We may update these terms and will change the effective date when we do. If you keep using MailFlow after
           a change, you accept the updated terms. For any questions, contact{" "}
-          <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
+          <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.
         </p>
       </section>
     </LegalPage>
