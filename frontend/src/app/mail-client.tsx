@@ -12,7 +12,7 @@ import { DailyBriefing } from "./daily-briefing";
 import { SummaryTodoList } from "./summary-todo-list";
 import { ComposeWindow, type ComposeDraft } from "./compose-window";
 import { comparePriority, type Priority } from "@/lib/mail-priority";
-import { MailDetail, formatSender, initials, type Mail, type SavedDraft } from "./mail-detail";
+import { MailDetail, formatSender, initials, shownAt, type Mail, type SavedDraft } from "./mail-detail";
 import { SearchBar, matchesSummarySearch } from "./search-bar";
 import { Avatar, SectionHead, chip, panel, panelPad, primaryButton, textButton } from "./ui";
 import { stuckBacking, useStuck } from "./use-stuck";
@@ -955,7 +955,15 @@ export function MailClient({ initialConnected, initialTheme, loginError }: {
               ))}
             </div>
             {(loading || mailboxSearch) && <p className="-mt-1 mb-3 text-xs text-mail-muted sm:hidden">{listDetail}</p>}
-            {(view === "trash" || view === "spam") && <p className="mb-4 rounded-[10px] bg-mail-muted-surface px-4 py-3 text-center text-[13px] text-mail-muted">Messages in {view === "trash" ? "Trash" : "Spam"} are automatically deleted after 30 days.</p>}
+            {(view === "trash" || view === "spam") && (
+              <div className="mb-4 rounded-[10px] bg-mail-muted-surface px-4 py-3 text-center text-[13px] text-mail-muted">
+                <p>
+                  Messages in {view === "trash" ? "Trash" : "Spam"} are automatically deleted after 30 days.
+                  {view === "trash" && <> <a href="https://mail.google.com/mail/#trash" target="_blank" rel="noopener noreferrer" className="font-bold text-mail-accent hover:underline">Empty Trash in Gmail</a></>}
+                </p>
+                {view === "trash" && <p className="mt-1 text-[11px]">MailFlow can only move messages to Trash and back, so deleting them for good is done in Gmail.</p>}
+              </div>
+            )}
             {error && <div className="mb-4"><ErrorBanner>{error}</ErrorBanner></div>}
             {(() => {
               // Actions for the checked rows: in the toolbar on wider screens, in a bar over the page on phones.
@@ -1037,7 +1045,7 @@ export function MailClient({ initialConnected, initialTheme, loginError }: {
                         {message.unread && <><span className="h-1.5 w-1.5 shrink-0 rounded-full bg-mail-accent" aria-hidden="true" /><span className="sr-only">Unread</span></>}
                         {message.hasDraft && <span className="shrink-0 text-xs font-semibold text-mail-danger">Draft</span>}
                         <span className="ml-auto flex shrink-0 items-center gap-1 pl-2 text-[11px] text-mail-muted sm:hidden">
-                          {hasAttachment && <Icon name="paperclip" className="h-3.5 w-3.5" />}{formatTime(message.date)}
+                          {hasAttachment && <Icon name="paperclip" className="h-3.5 w-3.5" />}{formatTime(shownAt(message))}
                         </span>
                       </span>
                       <strong className={`mt-1 block truncate text-[13px] ${message.unread ? "font-bold" : "font-medium"}`}>{message.subject || "(no subject)"}</strong>
@@ -1046,7 +1054,7 @@ export function MailClient({ initialConnected, initialTheme, loginError }: {
                     <span className="grid shrink-0 justify-items-end gap-3 text-right max-sm:hidden">
                       <span className="flex items-center gap-1.5">
                         {hasAttachment && <span title="Has attachment" className="text-mail-muted"><Icon name="paperclip" className="h-3.5 w-3.5" /></span>}
-                        <time className="text-[11px] text-mail-muted">{formatTime(message.date)}</time>
+                        <time className="text-[11px] text-mail-muted">{formatTime(shownAt(message))}</time>
                       </span>
                       {!message.draft && <span className="hidden sm:block"><PriorityBadge priority={message.priority} /></span>}
                     </span>

@@ -145,3 +145,27 @@ test("a message's dark-mode rules never apply on MailFlow's light card", () => {
   assert.match(message.html, /@media \(max-width:600px\)/); // Other media rules are untouched.
   assert.match(message.html, /Office hours/);
 });
+
+test("parsed message carries the time Google received it", () => {
+  const parseGmailMessage = loadParser();
+  const message = parseGmailMessage({ id: "m", internalDate: "1796625240000", payload: { headers: [{ name: "Date", value: "Mon, 7 Dec 2026 09:06:00 +0900" }] } });
+  assert.equal(message.receivedAt, 1796625240000);
+  assert.equal(parseGmailMessage({ id: "n", payload: { headers: [] } }).receivedAt, 0);
+});
+
+test("relative days count calendar days like Gmail, not 24-hour blocks", () => {
+  const source = readFileSync(resolve(__dirname, "../src/app/mail-detail.tsx"), "utf8");
+  const start = source.indexOf("export function gmailTime");
+  const end = source.indexOf("\nfunction fullDate", start);
+  assert.ok(start > 0 && end > start, "gmailTime not found");
+  const compiled = ts.transpileModule(source.slice(start, end), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  }).outputText;
+  const exports = {};
+  vm.runInNewContext(compiled, { exports, Date, Intl, Math, Number });
+  const now = new Date(2026, 11, 8, 11, 4);
+  // Dec 3, 4:03 PM is 4 days 19 hours earlier: Gmail says 5 days ago.
+  assert.match(exports.gmailTime(new Date(2026, 11, 3, 16, 3).toISOString(), now), /\(5 days ago\)$/);
+  assert.match(exports.gmailTime(new Date(2026, 11, 7, 9, 7).toISOString(), now), /\(1 day ago\)$/);
+  assert.match(exports.gmailTime(new Date(2026, 11, 8, 8, 4).toISOString(), now), /\(3 hours ago\)$/);
+});

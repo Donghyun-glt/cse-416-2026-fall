@@ -27,6 +27,8 @@ export type Mail = {
   cc: string;
   unsubscribeUrl: string;
   date: string;
+  /** Time Google received the message (ms); the list and header show this, like Gmail. */
+  receivedAt?: number;
   snippet: string;
   /** Cached MailFlow analysis shown in Summary when available. */
   summary?: string;
@@ -122,7 +124,12 @@ function splitAddresses(value: string) {
 }
 
 // "7:13 PM (1 hour ago)" / "Mon, Nov 2, 3:12 PM (4 days ago)" / "Oct 2, 2025, 3:12 PM"
-function gmailTime(value: string, now = new Date()) {
+/** The time to show for a message: when Google received it (what Gmail shows), else its Date header. */
+export function shownAt(message: { date: string; receivedAt?: number }) {
+  return message.receivedAt ? new Date(message.receivedAt).toISOString() : message.date;
+}
+
+export function gmailTime(value: string, now = new Date()) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
   const sameDay = date.toDateString() === now.toDateString();
@@ -141,7 +148,9 @@ function gmailTime(value: string, now = new Date()) {
     const hours = Math.floor(diffMinutes / 60);
     relative = `${hours} hour${hours === 1 ? "" : "s"} ago`;
   } else if (diffMinutes < 60 * 24 * 30) {
-    const days = Math.floor(diffMinutes / (60 * 24));
+    // Gmail counts calendar days, not 24-hour blocks: 4 days 19 hours ago on Dec 3 is "5 days ago" on Dec 8.
+    const startOfDay = (day: Date) => new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime();
+    const days = Math.max(1, Math.round((startOfDay(now) - startOfDay(date)) / 86_400_000));
     relative = `${days} day${days === 1 ? "" : "s"} ago`;
   }
   return relative && sameYear ? `${absolute} (${relative})` : absolute;
@@ -1267,7 +1276,7 @@ export function MailDetail({ message, myEmail, deleting, error, position, total,
           </div>
           <div className="flex shrink-0 items-center">
             {visibleAttachments.length > 0 && <GIcon name="attach" className="mr-1 hidden h-4 w-4 -rotate-45 text-mail-secondary sm:block" />}
-            <time className="mr-1 hidden whitespace-nowrap text-[11px] text-mail-muted sm:inline" dateTime={message.date}>{gmailTime(message.date)}</time>
+            <time className="mr-1 hidden whitespace-nowrap text-[11px] text-mail-muted sm:inline" dateTime={shownAt(message)}>{gmailTime(shownAt(message))}</time>
             <ToolbarButton icon={message.starred ? "star" : "starBorder"} label={message.starred ? "Starred" : "Not starred"} onClick={onStar} active={message.starred} />
             {!message.draft && <ToolbarButton icon="reply" label="Reply" onClick={() => openComposer("reply")} className="hidden sm:flex" />}
             <div ref={moreRef} className="relative">
@@ -1286,7 +1295,7 @@ export function MailDetail({ message, myEmail, deleting, error, position, total,
             </div>
           </div>
         </div>
-        <time className="block pl-12 pt-1 text-[11px] text-mail-muted sm:hidden" dateTime={message.date}>{gmailTime(message.date)}</time>
+        <time className="block pl-12 pt-1 text-[11px] text-mail-muted sm:hidden" dateTime={shownAt(message)}>{gmailTime(shownAt(message))}</time>
         <div className="mt-5 border-b border-mail-line" />
 
         {/* ---------- Body ---------- */}

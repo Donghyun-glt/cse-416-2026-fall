@@ -297,6 +297,8 @@ export function parseGmailMessage(message: gmail_v1.Schema$Message) {
     subject: headers.get("subject") || "(제목 없음)",
     from: headers.get("from") || "알 수 없는 발신자",
     date: headers.get("date") || "",
+    /** When Google received the message (ms). Gmail shows this time, not the sender's Date header. */
+    receivedAt: Number(message.internalDate) || 0,
     to: headers.get("to") || "",
     cc: headers.get("cc") || "",
     unsubscribeUrl: unsubscribeUrl(headers.get("list-unsubscribe") ?? ""),
