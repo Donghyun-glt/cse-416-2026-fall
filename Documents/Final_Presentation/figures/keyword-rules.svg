@@ -1,0 +1,202 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" font-family="Helvetica, Arial, sans-serif">
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="14" markerHeight="14" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#B9A8F5"/></marker></defs>
+<rect width="1600" height="900" fill="#000000"/>
+<polygon points="40.0,42.0 1540.0,42.0 1548.6,35.3 48.6,35.3" fill="#E9E2FF" stroke="#8E7AE6" stroke-width="1.7" stroke-linejoin="round"/>
+<polygon points="1540.0,42.0 1548.6,35.3 1548.6,143.3 1540.0,150.0" fill="#C9B8FF" stroke="#8E7AE6" stroke-width="1.7" stroke-linejoin="round"/>
+<rect x="40" y="42" width="1500" height="108" fill="#FFFFFF" stroke="#8E7AE6" stroke-width="1.7" stroke-linejoin="round"/>
+<rect x="108" y="54" width="86" height="26" rx="4" fill="#A7E0C4"/>
+<text x="60" y="73" font-size="17" font-weight="normal" fill="#6E6688" text-anchor="start">From: <tspan font-weight="bold" fill="#1F1638">no-reply@registrar.stonybrook.edu</tspan></text>
+<text x="1520" y="73" font-size="16" font-weight="normal" fill="#6E6688" text-anchor="end">step 1 sees: sender, subject, first lines of the body</text>
+<text x="60" y="103" font-size="20" font-weight="bold" fill="#1F1638" text-anchor="start">Registration hold on your account</text>
+<text x="60" y="134" font-size="19" font-weight="normal" fill="#1F1638" text-anchor="start">A hold has been placed on your account. <tspan font-weight="bold" fill="#A82F35">Clear it</tspan>&#160;<tspan font-weight="bold" fill="#A82F35">by Friday</tspan> to register for spring classes.</text>
+<text x="40" y="196" font-size="15" font-weight="bold" fill="#B3ADC8" text-anchor="start">SIGNAL</text>
+<text x="290" y="196" font-size="15" font-weight="bold" fill="#B3ADC8" text-anchor="start">THE REGEX LOOKS FOR  (English + Korean examples)</text>
+<text x="1080" y="196" font-size="15" font-weight="bold" fill="#B3ADC8" text-anchor="start">IN THIS EMAIL</text>
+<text x="1300" y="196" font-size="15" font-weight="bold" fill="#B3ADC8" text-anchor="start">BIT</text>
+<polygon points="40.0,224.0 240.0,224.0 255.8,211.7 55.8,211.7" fill="#3A2D70" stroke="#8E7AE6" stroke-width="1.7" stroke-linejoin="round"/>
+<polygon points="240.0,224.0 255.8,211.7 255.8,295.7 240.0,308.0" fill="#2B2156" stroke="#8E7AE6" stroke-width="1.7" stroke-linejoin="round"/>
+<rect x="40" y="224" width="200" height="84" fill="#1A1433" stroke="#8E7AE6" stroke-width="1.7" stroke-linejoin="round"/>
+<text x="58" y="260" font-size="24" font-weight="bold" fill="#FFFFFF" text-anchor="start">Blocker</text>
+<text x="58" y="290" font-size="15" font-weight="normal" fill="#B3ADC8" text-anchor="start">subject + body start</text>
+<text x="290" y="245" font-size="13" font-weight="bold" fill="#6E6688" text-anchor="start">EN</text>
+<text x="290" y="283" font-size="13" font-weight="bold" fill="#6E6688" text-anchor="start">KO</text>
+<rect x="324.0" y="224" width="166.0" height="30" rx="15" fill="#120E24" stroke="#4B3B8C" stroke-width="1.4"/>
+<text x="407.0" y="245" font-size="16" font-weight="normal" fill="#DCD5F2" text-anchor="middle">production outage</text>
+<rect x="498.0" y="224" width="124.7" height="30" rx="15" fill="#120E24" stroke="#4B3B8C" stroke-width="1.4"/>
+<text x="560.36" y="245" font-size="16" font-weight="normal" fill="#DCD5F2" text-anchor="middle">service down</text>
+<rect x="630.7" y="224" width="148.7" height="30" rx="15" fill="#120E24" stroke="#4B3B8C" stroke-width="1.4"/>
+<text x="705.08" y="245" font-size="16" font-weight="normal" fill="#DCD5F2" text-anchor="middle">client is waiting</text>
+<rect x="787.4" y="224" width="80.6" height="30" rx="15" fill="#120E24" stroke="#4B3B8C" stroke-width="1.4"/>
+<text x="827.72" y="245" font-size="16" font-weight="normal" fill="#DCD5F2" text-anchor="middle">blocked</text>
+<text x="882.0" y="245" font-size="16" font-weight="bold" fill="#6E6688" text-anchor="start">…</text>
+<rect x="324.0" y="262" width="106.8" height="30" rx="15" fill="#120E24" stroke="#4B3B8C" stroke-width="1.4"/>
+<text x="377.4" y="283" font-size="16" font-weight="normal" fill="#DCD5F2" text-anchor="middle"><tspan font-family="AppleGothic">서비스 장애</tspan></text>
+<rect x="438.8" y="262" width="106.8" height="30" rx="15" fill="#120E24" stroke="#4B3B8C" stroke-width="1.4"/>
+<text x="492.2" y="283" font-size="16" font-weight="normal" fill="#DCD5F2" text-anchor="middle"><tspan font-family="AppleGothic">고객이 기다</tspan></text>
+<rect x="553.6" y="262" width="111.6" height="30" rx="15" fill="#120E24" stroke="#4B3B8C" stroke-width="1.4"/>
+<text x="609.4" y="283" font-size="16" font-weight="normal" fill="#DCD5F2" text-anchor="middle"><tspan font-family="AppleGothic">진행할 수 없</tspan></text>
+<text x="679.2" y="283" font-size="16" font-weight="bold" fill="#6E6688" text-anchor="start">…</text>
+<text x="290" y="318" font-size="15" font-weight="normal" fill="#9C94BC" text-anchor="start">/production (issue<tspan dx="3" fill="#E6DFFF" font-weight="bold">|</tspan><tspan dx="3">outage)</tspan><tspan dx="3" fill="#E6DFFF" font-weight="bold">|</tspan><tspan dx="3">service (down</tspan><tspan dx="3" fill="#E6DFFF" font-weight="bold">|</tspan><tspan dx="3">outage)</tspan><tspan dx="3" fill="#E6DFFF" font-weight="bold">|</tspan><tspan dx="3">client is waiting</tspan><tspan dx="3" fill="#E6DFFF" font-weight="bold">|</tspan><tspan dx="3">blocked</tspan><tspan dx="3" fill="#E6DFFF" font-weight="bold">|</tspan><tspan dx="3">…</tspan><tspan dx="3" fill="#E6DFFF" font-weight="bold">|</tspan><tspan dx="3"><tspan font-family="AppleGothic">서비스</tspan>\s*<tspan font-family="AppleGothic">장애</tspan></tspan><tspan dx="3" fill="#E6DFFF" font-weight="bold">|</tspan><tspan dx="3">…/i</tspan></text>
+<path d="M1081 248 L1093 260 M1093 248 L1081 260" stroke="#FFABB1" stroke-width="3.2" stroke-linecap="round"/>
+<text x="1104" y="260" font-size="17" font-weight="normal" fill="#B3ADC8" text-anchor="start">no match</text>
+<polygon points="1300.0,242.0 1352.0,242.0 1365.0,231.9 1313.0,231.9" fill="#2E2458" stroke="#8E7AE6" stroke-width="1.7" stroke-linejoin="round"/>
+<polygon points="1352.0,242.0 1365.0,231.9 1365.0,283.9 1352.0,294.0" fill="#241C48" stroke="#8E7AE6" stroke-width="1.7" stroke-linejoin="round"/>
+<rect x="1300" y="242" width="52" height="52" fill="#1A1433" stroke="#8E7AE6" stroke-width="1.7" stroke-linejoin="round"/>
+<text x="1326" y="277" font-size="24" font-weight="bold" fill="#5E5778" text-anchor="middle">0</text>
+<line x1="40" y1="326" x2="1360" y2="326" stroke="#2A2150" stroke-width="1.2"/>
+<polygon points="40.0,342.0 240.0,342.0 255.8,329.7 55.8,329.7" fill="#3A2D70" stroke="#8E7AE6" stroke-width="1.7" stroke-linejoin="round"/>
+<polygon points="240.0,342.0 255.8,329.7 255.8,413.7 240.0,426.0" fill="#2B2156" stroke="#8E7AE6" stroke-width="1.7" stroke-linejoin="round"/>
+<rect x="40" y="342" width="200" height="84" fill="#1A1433" stroke="#8E7AE6" stroke-width="1.7" stroke-linejoin="round"/>
+<text x="58" y="378" font-size="24" font-weight="bold" fill="#FFFFFF" text-anchor="start">Action</text>
+<text x="58" y="408" font-size="15" font-weight="normal" fill="#B3ADC8" text-anchor="start">subject + body start</text>
+<text x="290" y="363" font-size="13" font-weight="bold" fill="#6E6688" text-anchor="start">EN</text>
+<text x="290" y="401" font-size="13" font-weight="bold" fill="#6E6688" text-anchor="start">KO</text>
+<rect x="324.0" y="342" width="71.6" height="30" rx="15" fill="#120E24" stroke="#4B3B8C" stroke-width="1.4"/>
+<text x="359.8" y="363" font-size="16" font-weight="normal" fill="#DCD5F2" text-anchor="middle">please</text>
+<rect x="403.6" y="342" width="94.3" height="30" rx="15" fill="#120E24" stroke="#4B3B8C" stroke-width="1.4"/>
+<text x="450.76" y="363" font-size="16" font-weight="normal" fill="#DCD5F2" text-anchor="middle">could you</text>
+<rect x="505.9" y="342" width="62.6" height="30" rx="15" fill="#120E24" stroke="#4B3B8C" stroke-width="1.4"/>
+<text x="537.24" y="363" font-size="16" font-weight="normal" fill="#DCD5F2" text-anchor="middle">reply</text>
+<rect x="576.6" y="342" width="75.1" height="30" rx="15" fill="#120E24" stroke="#4B3B8C" stroke-width="1.4"/>
+<text x="614.1200000000001" y="363" font-size="16" font-weight="normal" fill="#DCD5F2" text-anchor="middle">review</text>
+<rect x="659.7" y="342" width="75.1" height="30" rx="15" fill="#120E24" stroke="#4B3B8C" stroke-width="1.4"/>
+<text x="697.24" y="363" font-size="16" font-weight="normal" fill="#DCD5F2" text-anchor="middle">submit</text>
+<rect x="742.8" y="342" width="61.4" height="30" rx="15" fill="#120E24" stroke="#4B3B8C" stroke-width="1.4"/>
+<text x="773.48" y="363" font-size="16" font-weight="normal" fill="#DCD5F2" text-anchor="middle">must</text>
+<rect x="812.2" y="342" width="89.5" height="30" rx="15" fill="#120E24" stroke="#4B3B8C" stroke-width="1.4"/>
+<text x="856.9200000000001" y="363" font-size="16" font-weight="normal" fill="#DCD5F2" text-anchor="middle">required</text>
+<text x="915.6800000000001" y="363" font-size="16" font-weight="bold" fill="#6E6688" text-anchor="start">…</text>
+<rect x="324.0" y="380" width="122.8" height="30" rx="15" fill="#120E24" stroke="#4B3B8C" stroke-width="1.4"/>
+<text x="385.4" y="401" font-size="16" font-weight="normal" fill="#DCD5F2" text-anchor="middle"><tspan font-family="AppleGothic">확인해 주세요</tspan></text>
+<rect x="454.8" y="380" width="54.0" height="30" rx="15" fill="#120E24" stroke="#4B3B8C" stroke-width="1.4"/>
+<text x="481.8" y="401" font-size="16" font-weight="normal" fill="#DCD5F2" text-anchor="middle"><tspan font-family="AppleGothic">회신</tspan></text>
+<rect x="516.8" y="380" width="54.0" height="30" rx="15" fill="#120E24" stroke="#4B3B8C" stroke-width="1.4"/>
+<text x="543.8" y="401" font-size="16" font-weight="normal" fill="#DCD5F2" text-anchor="middle"><tspan font-family="AppleGothic">승인</tspan></text>
+<rect x="578.8" y="380" width="54.0" height="30" rx="15" fill="#120E24" stroke="#4B3B8C" stroke-width="1.4"/>
+<text x="605.8" y="401" font-size="16" font-weight="normal" fill="#DCD5F2" text-anchor="middle"><tspan font-family="AppleGothic">제출</tspan></text>
+<rect x="640.8" y="380" width="118.0" height="30" rx="15" fill="#120E24" stroke="#4B3B8C" stroke-width="1.4"/>
+<text x="699.8" y="401" font-size="16" font-weight="normal" fill="#DCD5F2" text-anchor="middle"><tspan font-family="AppleGothic">부탁드립니다</tspan></text>
+<text x="772.8" y="401" font-size="16" font-weight="bold" fill="#6E6688" text-anchor="start">…</text>
+<text x="290" y="436" font-size="15" font-weight="normal" fill="#9C94BC" text-anchor="start">/\b(please<tspan dx="3" fill="#E6DFFF" font-weight="bold">|</tspan><tspan dx="3">could you</tspan><tspan dx="3" fill="#E6DFFF" font-weight="bold">|</tspan><tspan dx="3">reply</tspan><tspan dx="3" fill="#E6DFFF" font-weight="bold">|</tspan><tspan dx="3">review</tspan><tspan dx="3" fill="#E6DFFF" font-weight="bold">|</tspan><tspan dx="3">submit</tspan><tspan dx="3" fill="#E6DFFF" font-weight="bold">|</tspan><tspan dx="3">must</tspan><tspan dx="3" fill="#E6DFFF" font-weight="bold">|</tspan><tspan dx="3">required</tspan><tspan dx="3" fill="#E6DFFF" font-weight="bold">|</tspan><tspan dx="3">…)\b</tspan><tspan dx="3" fill="#E6DFFF" font-weight="bold">|</tspan><tspan dx="3"><tspan font-family="AppleGothic">회신</tspan></tspan><tspan dx="3" fill="#E6DFFF" font-weight="bold">|</tspan><tspan dx="3"><tspan font-family="AppleGothic">승인</tspan></tspan><tspan dx="3" fill="#E6DFFF" font-weight="bold">|</tspan><tspan dx="3"><tspan font-family="AppleGothic">제출</tspan></tspan><tspan dx="3" fill="#E6DFFF" font-weight="bold">|</tspan><tspan dx="3">…/i</tspan></text>
+<rect x="1080" y="358" width="84.9" height="30" rx="15" fill="none" stroke="#FFABB1" stroke-width="1.6" stroke-dasharray="5 4"/>
+<text x="1122.45" y="379" font-size="17" font-weight="bold" fill="#FFABB1" text-anchor="middle">clear it</text>
+<path d="M1081 404 L1093 416 M1093 404 L1081 416" stroke="#FFABB1" stroke-width="3.2" stroke-linecap="round"/>
+<text x="1104" y="416" font-size="17" font-weight="normal" fill="#B3ADC8" text-anchor="start">not on the list</text>
+<polygon points="1300.0,360.0 1352.0,360.0 1365.0,349.9 1313.0,349.9" fill="#2E2458" stroke="#8E7AE6" stroke-width="1.7" stroke-linejoin="round"/>
+<polygon points="1352.0,360.0 1365.0,349.9 1365.0,401.9 1352.0,412.0" fill="#241C48" stroke="#8E7AE6" stroke-width="1.7" stroke-linejoin="round"/>
+<rect x="1300" y="360" width="52" height="52" fill="#1A1433" stroke="#8E7AE6" stroke-width="1.7" stroke-linejoin="round"/>
+<text x="1326" y="395" font-size="24" font-weight="bold" fill="#5E5778" text-anchor="middle">0</text>
+<line x1="40" y1="444" x2="1360" y2="444" stroke="#2A2150" stroke-width="1.2"/>
+<polygon points="40.0,460.0 240.0,460.0 255.8,447.7 55.8,447.7" fill="#3A2D70" stroke="#8E7AE6" stroke-width="1.7" stroke-linejoin="round"/>
+<polygon points="240.0,460.0 255.8,447.7 255.8,531.7 240.0,544.0" fill="#2B2156" stroke="#8E7AE6" stroke-width="1.7" stroke-linejoin="round"/>
+<rect x="40" y="460" width="200" height="84" fill="#1A1433" stroke="#8E7AE6" stroke-width="1.7" stroke-linejoin="round"/>
+<text x="58" y="496" font-size="24" font-weight="bold" fill="#FFFFFF" text-anchor="start">Deadline</text>
+<text x="58" y="526" font-size="15" font-weight="normal" fill="#B3ADC8" text-anchor="start">subject + body start</text>
+<text x="290" y="481" font-size="13" font-weight="bold" fill="#6E6688" text-anchor="start">EN</text>
+<text x="290" y="519" font-size="13" font-weight="bold" fill="#6E6688" text-anchor="start">KO</text>
+<rect x="324.0" y="460" width="66.8" height="30" rx="15" fill="#120E24" stroke="#4B3B8C" stroke-width="1.4"/>
+<text x="357.4" y="481" font-size="16" font-weight="normal" fill="#DCD5F2" text-anchor="middle">today</text>
+<rect x="398.8" y="460" width="80.6" height="30" rx="15" fill="#120E24" stroke="#4B3B8C" stroke-width="1.4"/>
+<text x="439.08000000000004" y="481" font-size="16" font-weight="normal" fill="#DCD5F2" text-anchor="middle">tonight</text>
+<rect x="487.4" y="460" width="57.8" height="30" rx="15" fill="#120E24" stroke="#4B3B8C" stroke-width="1.4"/>
+<text x="516.28" y="481" font-size="16" font-weight="normal" fill="#DCD5F2" text-anchor="middle">asap</text>
+<rect x="553.2" y="460" width="79.9" height="30" rx="15" fill="#120E24" stroke="#4B3B8C" stroke-width="1.4"/>
+<text x="593.1600000000001" y="481" font-size="16" font-weight="normal" fill="#DCD5F2" text-anchor="middle">by 5 pm</text>
+<rect x="641.1" y="460" width="123.4" height="30" rx="15" fill="#120E24" stroke="#4B3B8C" stroke-width="1.4"/>
+<text x="702.84" y="481" font-size="16" font-weight="normal" fill="#DCD5F2" text-anchor="middle">by tomorrow</text>
+<rect x="772.6" y="460" width="85.4" height="30" rx="15" fill="#120E24" stroke="#4B3B8C" stroke-width="1.4"/>
+<text x="815.2399999999999" y="481" font-size="16" font-weight="normal" fill="#DCD5F2" text-anchor="middle">deadline</text>
+<rect x="865.9" y="460" width="84.7" height="30" rx="15" fill="#120E24" stroke="#4B3B8C" stroke-width="1.4"/>
+<text x="908.28" y="481" font-size="16" font-weight="normal" fill="#DCD5F2" text-anchor="middle">overdue</text>
+<text x="964.64" y="481" font-size="16" font-weight="bold" fill="#6E6688" text-anchor="start">…</text>
+<rect x="324.0" y="498" width="54.0" height="30" rx="15" fill="#120E24" stroke="#4B3B8C" stroke-width="1.4"/>
+<text x="351.0" y="519" font-size="16" font-weight="normal" fill="#DCD5F2" text-anchor="middle"><tspan font-family="AppleGothic">오늘</tspan></text>
+<rect x="386.0" y="498" width="90.8" height="30" rx="15" fill="#120E24" stroke="#4B3B8C" stroke-width="1.4"/>
+<text x="431.4" y="519" font-size="16" font-weight="normal" fill="#DCD5F2" text-anchor="middle"><tspan font-family="AppleGothic">내일 오전</tspan></text>
+<rect x="484.8" y="498" width="54.0" height="30" rx="15" fill="#120E24" stroke="#4B3B8C" stroke-width="1.4"/>
+<text x="511.8" y="519" font-size="16" font-weight="normal" fill="#DCD5F2" text-anchor="middle"><tspan font-family="AppleGothic">마감</tspan></text>
+<rect x="546.8" y="498" width="54.0" height="30" rx="15" fill="#120E24" stroke="#4B3B8C" stroke-width="1.4"/>
+<text x="573.8" y="519" font-size="16" font-weight="normal" fill="#DCD5F2" text-anchor="middle"><tspan font-family="AppleGothic">긴급</tspan></text>
+<rect x="608.8" y="498" width="54.0" height="30" rx="15" fill="#120E24" stroke="#4B3B8C" stroke-width="1.4"/>
+<text x="635.8" y="519" font-size="16" font-weight="normal" fill="#DCD5F2" text-anchor="middle"><tspan font-family="AppleGothic">즉시</tspan></text>
+<text x="676.8" y="519" font-size="16" font-weight="bold" fill="#6E6688" text-anchor="start">…</text>
+<text x="290" y="554" font-size="15" font-weight="normal" fill="#9C94BC" text-anchor="start">/\b(today<tspan dx="3" fill="#E6DFFF" font-weight="bold">|</tspan><tspan dx="3">tonight</tspan><tspan dx="3" fill="#E6DFFF" font-weight="bold">|</tspan><tspan dx="3">asap</tspan><tspan dx="3" fill="#E6DFFF" font-weight="bold">|</tspan><tspan dx="3">by \d+ (am</tspan><tspan dx="3" fill="#E6DFFF" font-weight="bold">|</tspan><tspan dx="3">pm)</tspan><tspan dx="3" fill="#E6DFFF" font-weight="bold">|</tspan><tspan dx="3">by tomorrow</tspan><tspan dx="3" fill="#E6DFFF" font-weight="bold">|</tspan><tspan dx="3">deadline</tspan><tspan dx="3" fill="#E6DFFF" font-weight="bold">|</tspan><tspan dx="3">overdue</tspan><tspan dx="3" fill="#E6DFFF" font-weight="bold">|</tspan><tspan dx="3">…)\b</tspan><tspan dx="3" fill="#E6DFFF" font-weight="bold">|</tspan><tspan dx="3"><tspan font-family="AppleGothic">오늘</tspan></tspan><tspan dx="3" fill="#E6DFFF" font-weight="bold">|</tspan><tspan dx="3"><tspan font-family="AppleGothic">마감</tspan></tspan><tspan dx="3" fill="#E6DFFF" font-weight="bold">|</tspan><tspan dx="3">…/i</tspan></text>
+<rect x="1080" y="476" width="102.6" height="30" rx="15" fill="none" stroke="#FFABB1" stroke-width="1.6" stroke-dasharray="5 4"/>
+<text x="1131.29" y="497" font-size="17" font-weight="bold" fill="#FFABB1" text-anchor="middle">by Friday</text>
+<path d="M1081 522 L1093 534 M1093 522 L1081 534" stroke="#FFABB1" stroke-width="3.2" stroke-linecap="round"/>
+<text x="1104" y="534" font-size="17" font-weight="normal" fill="#B3ADC8" text-anchor="start">not on the list</text>
+<polygon points="1300.0,478.0 1352.0,478.0 1365.0,467.9 1313.0,467.9" fill="#2E2458" stroke="#8E7AE6" stroke-width="1.7" stroke-linejoin="round"/>
+<polygon points="1352.0,478.0 1365.0,467.9 1365.0,519.9 1352.0,530.0" fill="#241C48" stroke="#8E7AE6" stroke-width="1.7" stroke-linejoin="round"/>
+<rect x="1300" y="478" width="52" height="52" fill="#1A1433" stroke="#8E7AE6" stroke-width="1.7" stroke-linejoin="round"/>
+<text x="1326" y="513" font-size="24" font-weight="bold" fill="#5E5778" text-anchor="middle">0</text>
+<line x1="40" y1="562" x2="1360" y2="562" stroke="#2A2150" stroke-width="1.2"/>
+<polygon points="40.0,578.0 240.0,578.0 255.8,565.7 55.8,565.7" fill="#3A2D70" stroke="#8E7AE6" stroke-width="1.7" stroke-linejoin="round"/>
+<polygon points="240.0,578.0 255.8,565.7 255.8,649.7 240.0,662.0" fill="#2B2156" stroke="#8E7AE6" stroke-width="1.7" stroke-linejoin="round"/>
+<rect x="40" y="578" width="200" height="84" fill="#1A1433" stroke="#8E7AE6" stroke-width="1.7" stroke-linejoin="round"/>
+<text x="58" y="614" font-size="24" font-weight="bold" fill="#FFFFFF" text-anchor="start">Auto</text>
+<text x="58" y="644" font-size="15" font-weight="normal" fill="#B3ADC8" text-anchor="start">sender + text</text>
+<text x="290" y="599" font-size="13" font-weight="bold" fill="#6E6688" text-anchor="start">sender</text>
+<text x="290" y="637" font-size="13" font-weight="bold" fill="#6E6688" text-anchor="start">text</text>
+<rect x="352.0" y="578" width="102.0" height="30" rx="15" fill="#A7E0C4"/>
+<text x="403.0" y="599" font-size="16" font-weight="bold" fill="#1F3D30" text-anchor="middle">no-reply@</text>
+<rect x="462.0" y="578" width="138.5" height="30" rx="15" fill="#120E24" stroke="#4B3B8C" stroke-width="1.4"/>
+<text x="531.24" y="599" font-size="16" font-weight="normal" fill="#DCD5F2" text-anchor="middle">notifications@</text>
+<rect x="608.5" y="578" width="123.4" height="30" rx="15" fill="#120E24" stroke="#4B3B8C" stroke-width="1.4"/>
+<text x="670.2" y="599" font-size="16" font-weight="normal" fill="#DCD5F2" text-anchor="middle">newsletter@</text>
+<rect x="739.9" y="578" width="149.7" height="30" rx="15" fill="#120E24" stroke="#4B3B8C" stroke-width="1.4"/>
+<text x="814.7600000000001" y="599" font-size="16" font-weight="normal" fill="#DCD5F2" text-anchor="middle">mailer-daemon@</text>
+<text x="903.6000000000001" y="599" font-size="16" font-weight="bold" fill="#6E6688" text-anchor="start">…</text>
+<rect x="352.0" y="616" width="116.4" height="30" rx="15" fill="#120E24" stroke="#4B3B8C" stroke-width="1.4"/>
+<text x="410.2" y="637" font-size="16" font-weight="normal" fill="#DCD5F2" text-anchor="middle">unsubscribe</text>
+<rect x="476.4" y="616" width="80.6" height="30" rx="15" fill="#120E24" stroke="#4B3B8C" stroke-width="1.4"/>
+<text x="516.68" y="637" font-size="16" font-weight="normal" fill="#DCD5F2" text-anchor="middle">receipt</text>
+<rect x="565.0" y="616" width="71.6" height="30" rx="15" fill="#120E24" stroke="#4B3B8C" stroke-width="1.4"/>
+<text x="600.76" y="637" font-size="16" font-weight="normal" fill="#DCD5F2" text-anchor="middle">digest</text>
+<rect x="644.6" y="616" width="142.6" height="30" rx="15" fill="#120E24" stroke="#4B3B8C" stroke-width="1.4"/>
+<text x="715.8800000000001" y="637" font-size="16" font-weight="normal" fill="#DCD5F2" text-anchor="middle">weekly roundup</text>
+<text x="801.2" y="637" font-size="16" font-weight="bold" fill="#6E6688" text-anchor="start">…</text>
+<text x="290" y="672" font-size="15" font-weight="normal" fill="#9C94BC" text-anchor="start">/(no-?reply<tspan dx="3" fill="#E6DFFF" font-weight="bold">|</tspan><tspan dx="3">notifications?</tspan><tspan dx="3" fill="#E6DFFF" font-weight="bold">|</tspan><tspan dx="3">newsletter</tspan><tspan dx="3" fill="#E6DFFF" font-weight="bold">|</tspan><tspan dx="3">digest</tspan><tspan dx="3" fill="#E6DFFF" font-weight="bold">|</tspan><tspan dx="3">mailer-daemon</tspan><tspan dx="3" fill="#E6DFFF" font-weight="bold">|</tspan><tspan dx="3">marketing)@/i</tspan></text>
+<rect x="1080" y="594" width="107.0" height="30" rx="15" fill="#A7E0C4"/>
+<text x="1133.5" y="615" font-size="17" font-weight="bold" fill="#1F3D30" text-anchor="middle">no-reply@</text>
+<polyline points="1080.0,646.0 1086.0,652.0 1096.0,640.0" fill="none" stroke="#A7E0C4" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1104" y="652" font-size="17" font-weight="bold" fill="#A7E0C4" text-anchor="start">match</text>
+<polygon points="1300.0,596.0 1352.0,596.0 1365.0,585.9 1313.0,585.9" fill="#8D76F0" stroke="#8E7AE6" stroke-width="1.7" stroke-linejoin="round"/>
+<polygon points="1352.0,596.0 1365.0,585.9 1365.0,637.9 1352.0,648.0" fill="#4B33B8" stroke="#8E7AE6" stroke-width="1.7" stroke-linejoin="round"/>
+<rect x="1300" y="596" width="52" height="52" fill="#6A4FE0" stroke="#8E7AE6" stroke-width="1.7" stroke-linejoin="round"/>
+<text x="1326" y="631" font-size="24" font-weight="bold" fill="#FFFFFF" text-anchor="middle">1</text>
+<line x1="40" y1="680" x2="1360" y2="680" stroke="#2A2150" stroke-width="1.2"/>
+<polygon points="40.0,696.0 240.0,696.0 255.8,683.7 55.8,683.7" fill="#3A2D70" stroke="#8E7AE6" stroke-width="1.7" stroke-linejoin="round"/>
+<polygon points="240.0,696.0 255.8,683.7 255.8,753.7 240.0,766.0" fill="#2B2156" stroke="#8E7AE6" stroke-width="1.7" stroke-linejoin="round"/>
+<rect x="40" y="696" width="200" height="70" fill="#1A1433" stroke="#8E7AE6" stroke-width="1.7" stroke-linejoin="round"/>
+<text x="58" y="728" font-size="22" font-weight="bold" fill="#FFFFFF" text-anchor="start">Promo filter</text>
+<text x="58" y="752" font-size="15" font-weight="normal" fill="#B3ADC8" text-anchor="start">blocks Urgent</text>
+<rect x="324.0" y="696" width="53.7" height="30" rx="15" fill="#120E24" stroke="#4B3B8C" stroke-width="1.4"/>
+<text x="350.84000000000003" y="717" font-size="16" font-weight="normal" fill="#DCD5F2" text-anchor="middle">sale</text>
+<rect x="385.7" y="696" width="93.0" height="30" rx="15" fill="#120E24" stroke="#4B3B8C" stroke-width="1.4"/>
+<text x="432.2" y="717" font-size="16" font-weight="normal" fill="#DCD5F2" text-anchor="middle">shop now</text>
+<rect x="486.7" y="696" width="89.5" height="30" rx="15" fill="#120E24" stroke="#4B3B8C" stroke-width="1.4"/>
+<text x="531.48" y="717" font-size="16" font-weight="normal" fill="#DCD5F2" text-anchor="middle">discount</text>
+<rect x="584.2" y="696" width="75.8" height="30" rx="15" fill="#120E24" stroke="#4B3B8C" stroke-width="1.4"/>
+<text x="622.12" y="717" font-size="16" font-weight="normal" fill="#DCD5F2" text-anchor="middle">coupon</text>
+<rect x="680.0" y="696" width="54.0" height="30" rx="15" fill="#120E24" stroke="#4B3B8C" stroke-width="1.4"/>
+<text x="707.0" y="717" font-size="16" font-weight="normal" fill="#DCD5F2" text-anchor="middle"><tspan font-family="AppleGothic">할인</tspan></text>
+<rect x="742.0" y="696" width="54.0" height="30" rx="15" fill="#120E24" stroke="#4B3B8C" stroke-width="1.4"/>
+<text x="769.0" y="717" font-size="16" font-weight="normal" fill="#DCD5F2" text-anchor="middle"><tspan font-family="AppleGothic">특가</tspan></text>
+<rect x="804.0" y="696" width="54.0" height="30" rx="15" fill="#120E24" stroke="#4B3B8C" stroke-width="1.4"/>
+<text x="831.0" y="717" font-size="16" font-weight="normal" fill="#DCD5F2" text-anchor="middle"><tspan font-family="AppleGothic">쿠폰</tspan></text>
+<text x="290" y="717" font-size="13" font-weight="bold" fill="#6E6688" text-anchor="start">EN</text>
+<text x="290" y="756" font-size="15" font-weight="normal" fill="#9C94BC" text-anchor="start">/\b(sale<tspan dx="3" fill="#E6DFFF" font-weight="bold">|</tspan><tspan dx="3">shop now</tspan><tspan dx="3" fill="#E6DFFF" font-weight="bold">|</tspan><tspan dx="3">discount</tspan><tspan dx="3" fill="#E6DFFF" font-weight="bold">|</tspan><tspan dx="3">coupon</tspan><tspan dx="3" fill="#E6DFFF" font-weight="bold">|</tspan><tspan dx="3">limited offer)\b</tspan><tspan dx="3" fill="#E6DFFF" font-weight="bold">|</tspan><tspan dx="3"><tspan font-family="AppleGothic">할인</tspan></tspan><tspan dx="3" fill="#E6DFFF" font-weight="bold">|</tspan><tspan dx="3"><tspan font-family="AppleGothic">특가</tspan></tspan><tspan dx="3" fill="#E6DFFF" font-weight="bold">|</tspan><tspan dx="3"><tspan font-family="AppleGothic">쿠폰</tspan>/</tspan></text>
+<path d="M1081 718 L1093 730 M1093 718 L1081 730" stroke="#FFABB1" stroke-width="3.2" stroke-linecap="round"/>
+<text x="1104" y="730" font-size="17" font-weight="normal" fill="#B3ADC8" text-anchor="start">no match</text>
+<text x="1300" y="730" font-size="20" font-weight="bold" fill="#B3ADC8" text-anchor="start">off</text>
+<path d="M1382 244 Q1398 244 1398 260 V433.0 Q1398 447.0 1412 447.0 Q1398 447.0 1398 461.0 V634 Q1398 650 1382 650" fill="none" stroke="#B9A8F5" stroke-width="2.4"/>
+<text x="1432" y="393.0" font-size="16" font-weight="bold" fill="#B3ADC8" text-anchor="start">signal vector</text>
+<text x="1432" y="421.0" font-size="20" font-weight="bold" fill="#FFFFFF" text-anchor="start">Auto = 1</text>
+<text x="1432" y="449.0" font-size="20" font-weight="bold" fill="#FFFFFF" text-anchor="start">Action = 0</text>
+<path d="M1480 465.0 V495.0" stroke="#B9A8F5" stroke-width="2.4" marker-end="url(#arr)"/>
+<rect x="1424" y="503.0" width="120" height="46" rx="23" fill="#A7E0C4"/>
+<text x="1484" y="534.0" font-size="24" font-weight="bold" fill="#326653" text-anchor="middle">Low</text>
+<text x="1484" y="573.0" font-size="16" font-weight="normal" fill="#B3ADC8" text-anchor="middle">first label</text>
+<text x="40" y="838" font-size="18" font-weight="normal" fill="#B3ADC8" text-anchor="start">Instant and free, but it only knows the words on its lists: “Clear it by Friday” matches nothing, so this email is first labelled Low.</text>
+<text x="40" y="866" font-size="18" font-weight="normal" fill="#B3ADC8" text-anchor="start">Step 2 (AI) reads the meaning, not the words, and moves it to <tspan font-weight="bold" fill="#FFABB1">Urgent</tspan>.</text>
+</svg>

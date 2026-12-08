@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" font-family="Helvetica, Arial, sans-serif">
+<rect width="1600" height="900" fill="#000000"/>
+<text x="80.0" y="110.0" font-size="34" font-weight="bold" fill="#FFFFFF" text-anchor="start">How long sorting takes</text>
+<text x="80.0" y="150.0" font-size="20" font-weight="normal" fill="#B3ADC8" text-anchor="start">One email through step 1, then three emails through step 2 at the same time</text>
+<line x1="470.0" y1="250" x2="470.0" y2="690" stroke="#2A2638" stroke-width="1"/>
+<text x="470.0" y="720.0" font-size="18" font-weight="normal" fill="#B3ADC8" text-anchor="middle">0 s</text>
+<line x1="662.0" y1="250" x2="662.0" y2="690" stroke="#2A2638" stroke-width="1"/>
+<text x="662.0" y="720.0" font-size="18" font-weight="normal" fill="#B3ADC8" text-anchor="middle">0.5 s</text>
+<line x1="854.0" y1="250" x2="854.0" y2="690" stroke="#2A2638" stroke-width="1"/>
+<text x="854.0" y="720.0" font-size="18" font-weight="normal" fill="#B3ADC8" text-anchor="middle">1 s</text>
+<line x1="1046.0" y1="250" x2="1046.0" y2="690" stroke="#2A2638" stroke-width="1"/>
+<text x="1046.0" y="720.0" font-size="18" font-weight="normal" fill="#B3ADC8" text-anchor="middle">1.5 s</text>
+<line x1="1238.0" y1="250" x2="1238.0" y2="690" stroke="#2A2638" stroke-width="1"/>
+<text x="1238.0" y="720.0" font-size="18" font-weight="normal" fill="#B3ADC8" text-anchor="middle">2 s</text>
+<line x1="1430.0" y1="250" x2="1430.0" y2="690" stroke="#2A2638" stroke-width="1"/>
+<text x="1430.0" y="720.0" font-size="18" font-weight="normal" fill="#B3ADC8" text-anchor="middle">2.5 s</text>
+<line x1="470" y1="690" x2="1430" y2="690" stroke="#5A5470" stroke-width="1"/>
+<text x="950.0" y="756.0" font-size="18" font-weight="normal" fill="#B3ADC8" text-anchor="middle">Seconds after the inbox loads</text>
+<text x="80.0" y="306.0" font-size="18" font-weight="bold" fill="#B3ADC8" text-anchor="start">Step 1</text>
+<text x="80.0" y="332.0" font-size="22" font-weight="bold" fill="#FFFFFF" text-anchor="start">Keyword rules (regex)</text>
+<circle cx="470" cy="310" r="7" fill="#8D76F0" stroke="#000000" stroke-width="2"/>
+<text x="490.0" y="317.0" font-size="19" font-weight="bold" fill="#FFFFFF" text-anchor="start">0.77 µs, too small to see: labels are there the moment the list appears</text>
+<line x1="80" y1="385" x2="1430" y2="385" stroke="#2A2638" stroke-width="1"/>
+<text x="80.0" y="420.0" font-size="18" font-weight="bold" fill="#B3ADC8" text-anchor="start">Step 2</text>
+<text x="80.0" y="446.0" font-size="22" font-weight="bold" fill="#FFFFFF" text-anchor="start">AI analysis (Gemini)</text>
+<text x="80.0" y="472.0" font-size="18" font-weight="normal" fill="#B3ADC8" text-anchor="start">3 emails at once</text>
+<text x="450.0" y="446.0" font-size="18" font-weight="normal" fill="#B3ADC8" text-anchor="end">Email 1</text>
+<path d="M470 427.0 H1134.2 Q1138.2 427.0 1138.2 431.0 V449.0 Q1138.2 453.0 1134.2 453.0 H470 Z" fill="#8D76F0"/>
+<text x="1126.2" y="447.0" font-size="19" font-weight="bold" fill="#FFFFFF" text-anchor="end">1.74 s</text>
+<text x="450.0" y="526.0" font-size="18" font-weight="normal" fill="#B3ADC8" text-anchor="end">Email 2</text>
+<path d="M470 507.0 H1172.6 Q1176.6 507.0 1176.6 511.0 V529.0 Q1176.6 533.0 1172.6 533.0 H470 Z" fill="#8D76F0"/>
+<text x="1164.6" y="527.0" font-size="19" font-weight="bold" fill="#FFFFFF" text-anchor="end">1.84 s</text>
+<text x="450.0" y="606.0" font-size="18" font-weight="normal" fill="#B3ADC8" text-anchor="end">Email 3</text>
+<path d="M470 587.0 H1330.0 Q1334.0 587.0 1334.0 591.0 V609.0 Q1334.0 613.0 1330.0 613.0 H470 Z" fill="#8D76F0"/>
+<text x="1322.0" y="607.0" font-size="19" font-weight="bold" fill="#FFFFFF" text-anchor="end">2.25 s</text>
+<line x1="1337.8" y1="400" x2="1337.8" y2="690" stroke="#FFFFFF" stroke-width="1.6"/>
+<text x="1347.8" y="394.0" font-size="19" font-weight="bold" fill="#FFFFFF" text-anchor="start">all 3 done: 2.26 s</text>
+<text x="1347.8" y="418.0" font-size="16" font-weight="normal" fill="#B3ADC8" text-anchor="start">about the same as one email</text>
+<text x="80.0" y="820.0" font-size="16" font-weight="normal" fill="#B3ADC8" text-anchor="start">Measured 2026-12-03 with one synthetic email, model gemini-3.5-flash-lite. One email alone: median 2.05 s over 5 runs.</text>
+<text x="80.0" y="846.0" font-size="16" font-weight="normal" fill="#B3ADC8" text-anchor="start">Not included: fetching the email from Gmail and saving results. Daily Briefing analyses at most 3 emails at a time.</text>
+</svg>
