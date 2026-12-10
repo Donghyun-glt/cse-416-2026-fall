@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 
 // Formatting toolbar shared by the reply composer and the Compose window. It mirrors
 // Gmail's compose toolbar and drives a contentEditable editor through execCommand,
@@ -46,12 +46,17 @@ const PATHS = {
   clear: "M3.27 5L2 6.27l6.97 6.97L6.5 19h3l1.57-3.66L16.73 21 18 19.73 3.55 5.27 3.27 5zM6 5v.18L8.82 8h2.4l-.72 1.68 2.1 2.1L14.21 8H20V5H6z",
 } as const;
 
+// Styles whose buttons show as pressed when they are on (queryCommandState names).
+const TRACKED_STATES = ["bold", "italic", "underline", "strikeThrough", "justifyLeft", "justifyCenter", "justifyRight", "insertOrderedList", "insertUnorderedList"] as const;
+
 const escapeHtml = (value: string) => value.replace(/[&<>"]/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[char] ?? char));
 
 // onMouseDown is cancelled on every button so clicking it does not clear the text selection.
-function IconButton({ name, label, onClick }: { name: keyof typeof PATHS; label: string; onClick: () => void }) {
+// `active`: the style is on where the cursor is (bold text, a list...), shown as a grey box like Gmail.
+function IconButton({ name, label, onClick, active }: { name: keyof typeof PATHS; label: string; onClick: () => void; active?: boolean }) {
   return (
-    <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={onClick} aria-label={label} title={label} className="flex h-8 w-8 shrink-0 items-center justify-center rounded hover:bg-mail-muted-surface">
+    <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={onClick} aria-label={label} title={label} aria-pressed={active}
+      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded ${active ? "bg-black/10 text-foreground dark:bg-white/15" : "hover:bg-mail-muted-surface"}`}>
       <svg viewBox="0 0 24 24" fill="currentColor" className="h-5 w-5" aria-hidden="true"><path d={PATHS[name]} /></svg>
     </button>
   );
@@ -80,6 +85,18 @@ export function FormatToolbar({ editorRef, onChange, className = "" }: { editorR
   // wherever it is made (mouse, keyboard, a drag that ends outside the editor) so it can
   // be put back, and never replace a selection that is still live in the editor.
   const saved = useRef<Range | null>(null);
+  // Which styles are on at the cursor or selection, so their buttons show as pressed.
+  const [active, setActive] = useState<Record<string, boolean>>({});
+  const refreshActive = useCallback(() => {
+    const selection = window.getSelection();
+    const editor = editorRef.current;
+    if (!selection || selection.rangeCount === 0 || !editor || !editor.contains(selection.getRangeAt(0).commonAncestorContainer)) return;
+    const next: Record<string, boolean> = {};
+    for (const name of TRACKED_STATES) {
+      try { next[name] = document.queryCommandState(name); } catch { next[name] = false; }
+    }
+    setActive((current) => TRACKED_STATES.every((name) => current[name] === next[name]) ? current : next);
+  }, [editorRef]);
   useEffect(() => {
     const remember = () => {
       const selection = window.getSelection();
@@ -87,10 +104,14 @@ export function FormatToolbar({ editorRef, onChange, className = "" }: { editorR
       if (!selection || selection.rangeCount === 0 || !editor) return;
       const range = selection.getRangeAt(0);
       if (editor.contains(range.commonAncestorContainer)) saved.current = range.cloneRange();
+      refreshActive();
     };
+    // A shortcut such as Ctrl+B, or typing after turning a style on, does not move the selection.
+    const afterKey = (event: KeyboardEvent) => { if (editorRef.current?.contains(event.target as Node)) refreshActive(); };
     document.addEventListener("selectionchange", remember);
-    return () => document.removeEventListener("selectionchange", remember);
-  }, [editorRef]);
+    document.addEventListener("keyup", afterKey);
+    return () => { document.removeEventListener("selectionchange", remember); document.removeEventListener("keyup", afterKey); };
+  }, [editorRef, refreshActive]);
 
   const run = (action: (editor: HTMLDivElement, collapsed: boolean) => void) => {
     const editor = editorRef.current;
@@ -103,6 +124,7 @@ export function FormatToolbar({ editorRef, onChange, className = "" }: { editorR
       selection.addRange(saved.current);
     }
     action(editor, window.getSelection()?.isCollapsed ?? true);
+    refreshActive();
     onChange();
   };
   const command = (name: string, value?: string) => run(() => {
@@ -165,20 +187,20 @@ export function FormatToolbar({ editorRef, onChange, className = "" }: { editorR
         {SIZES.map((value) => <option key={value} value={value}>{value || "Size"}</option>)}
       </select>
       {divider}
-      <IconButton name="bold" label="Bold (Ctrl+B)" onClick={() => command("bold")} />
-      <IconButton name="italic" label="Italic (Ctrl+I)" onClick={() => command("italic")} />
-      <IconButton name="underline" label="Underline (Ctrl+U)" onClick={() => command("underline")} />
-      <IconButton name="strike" label="Strikethrough" onClick={() => command("strikeThrough")} />
+      <IconButton name="bold" label="Bold (Ctrl+B)" onClick={() => command("bold")} active={active.bold} />
+      <IconButton name="italic" label="Italic (Ctrl+I)" onClick={() => command("italic")} active={active.italic} />
+      <IconButton name="underline" label="Underline (Ctrl+U)" onClick={() => command("underline")} active={active.underline} />
+      <IconButton name="strike" label="Strikethrough" onClick={() => command("strikeThrough")} active={active.strikeThrough} />
       <ColourButton label="Text colour" glyph="A" value={textColor} onApply={() => command("foreColor", textColor)} onPick={(next) => { setTextColor(next); command("foreColor", next); }} />
       <ColourButton label="Highlight colour" glyph="H" value={highlight} onApply={() => command("hiliteColor", highlight)} onPick={(next) => { setHighlight(next); command("hiliteColor", next); }} />
       <IconButton name="highlightOff" label="Remove highlight" onClick={removeHighlight} />
       {divider}
-      <IconButton name="alignLeft" label="Align left" onClick={() => command("justifyLeft")} />
-      <IconButton name="alignCenter" label="Align centre" onClick={() => command("justifyCenter")} />
-      <IconButton name="alignRight" label="Align right" onClick={() => command("justifyRight")} />
+      <IconButton name="alignLeft" label="Align left" onClick={() => command("justifyLeft")} active={active.justifyLeft} />
+      <IconButton name="alignCenter" label="Align centre" onClick={() => command("justifyCenter")} active={active.justifyCenter} />
+      <IconButton name="alignRight" label="Align right" onClick={() => command("justifyRight")} active={active.justifyRight} />
       {divider}
-      <IconButton name="listNumbered" label="Numbered list" onClick={() => command("insertOrderedList")} />
-      <IconButton name="listBulleted" label="Bulleted list" onClick={() => command("insertUnorderedList")} />
+      <IconButton name="listNumbered" label="Numbered list" onClick={() => command("insertOrderedList")} active={active.insertOrderedList} />
+      <IconButton name="listBulleted" label="Bulleted list" onClick={() => command("insertUnorderedList")} active={active.insertUnorderedList} />
       <IconButton name="outdent" label="Indent less" onClick={() => command("outdent")} />
       <IconButton name="indent" label="Indent more" onClick={() => command("indent")} />
       <IconButton name="quote" label="Quote" onClick={() => command("formatBlock", "blockquote")} />
