@@ -13,6 +13,7 @@
     "ai:try": "node scripts/try-reply-draft.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.19.0",
     "googleapis": "^181.0.0",
     "next": "16.3.5",
     "pg": "^8.23.1",

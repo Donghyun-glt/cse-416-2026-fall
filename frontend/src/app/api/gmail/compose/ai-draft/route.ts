@@ -1,6 +1,8 @@
 import { type NextRequest, NextResponse } from "next/server";
-import { getGmailSession } from "@/lib/gmail-session";
-import { GeminiError, generateText, geminiModel } from "@/lib/gemini";
+import { getGmailSessionWithUser } from "@/lib/gmail-session";
+import { GeminiError } from "@/lib/gemini";
+import { aiChoiceFor, aiModel, generateText } from "@/lib/llm";
+import { takeAiAllowance } from "@/lib/ai-limit";
 import { buildComposePrompt, composeDraftSchema, parseComposeDraftRequest, parseComposeDraftResponse } from "@/lib/compose-draft";
 
 /**
@@ -15,14 +17,16 @@ import { buildComposePrompt, composeDraftSchema, parseComposeDraftRequest, parse
  */
 export async function POST(request: NextRequest) {
   const sessionId = request.cookies.get("gmail_session")?.value;
-  const tokens = sessionId ? await getGmailSession(sessionId) : undefined;
-  if (!sessionId || !tokens) return NextResponse.json({ connected: false }, { status: 401 });
+  const session = sessionId ? await getGmailSessionWithUser(sessionId) : undefined;
+  if (!sessionId || !session) return NextResponse.json({ connected: false }, { status: 401 });
 
   const draftRequest = parseComposeDraftRequest(await request.json().catch(() => null));
   if (!draftRequest) return NextResponse.json({ error: "invalid_request" }, { status: 400 });
 
+  if (!(await takeAiAllowance(session.userId, "draft")).allowed) return NextResponse.json({ error: "ai_user_limit" }, { status: 429 });
+  const choice = await aiChoiceFor(session.userId);
   try {
-    const raw = await generateText(buildComposePrompt(draftRequest), {
+    const raw = await generateText(choice, buildComposePrompt(draftRequest), {
       temperature: 0.6,
       maxOutputTokens: 2048,
       responseJsonSchema: composeDraftSchema,
@@ -32,7 +36,7 @@ export async function POST(request: NextRequest) {
     });
     const draft = parseComposeDraftResponse(raw);
     if (!draft) return NextResponse.json({ error: "ai_empty_response" }, { status: 502 });
-    return NextResponse.json({ ...draft, model: geminiModel() }, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json({ ...draft, model: aiModel(choice) }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     if (error instanceof GeminiError) {
       console.error("Gemini compose draft failed", error.code, error.status, error.message);

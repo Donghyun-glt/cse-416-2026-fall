@@ -2,7 +2,8 @@ import { type NextRequest, NextResponse } from "next/server";
 import { google } from "googleapis";
 import { createGoogleOAuthClient } from "@/lib/google";
 import { attachGmailSessionToUser, getGmailSessionWithUser } from "@/lib/gmail-session";
-import { generateText } from "@/lib/gemini";
+import { aiChoiceFor, generateText } from "@/lib/llm";
+import { takeAiAllowance } from "@/lib/ai-limit";
 import { decideFeedback, feedbackPrompt, feedbackSchema } from "@/lib/summary-todo";
 import { answerTodoAudience, getTodoItem, getTodoTriage, getUserAbout, listSummaryAnswers, resolveTodoReason, saveSummaryAnswer, setTodoStatus, upsertUser } from "@/lib/mailflow-db";
 
@@ -16,7 +17,9 @@ async function rememberAnswer(userId: number, gmailMessageId: string, forMe: boo
   if (!triage) return;
   const [about, answers] = await Promise.all([getUserAbout(userId), listSummaryAnswers(userId)]);
   const input = { answer: forMe ? "yes" as const : "no" as const, triage, about, answers };
-  const response = await generateText(feedbackPrompt(input), { temperature: 0, maxOutputTokens: 400, responseJsonSchema: feedbackSchema, signal: AbortSignal.timeout(15000) });
+  // Best effort: past the per-user limit the answer is simply not remembered.
+  if (!(await takeAiAllowance(userId, "draft")).allowed) return;
+  const response = await generateText(await aiChoiceFor(userId), feedbackPrompt(input), { temperature: 0, maxOutputTokens: 400, responseJsonSchema: feedbackSchema, signal: AbortSignal.timeout(15000) });
   const note = decideFeedback(JSON.parse(response), input);
   if (note) await saveSummaryAnswer(userId, note);
 }

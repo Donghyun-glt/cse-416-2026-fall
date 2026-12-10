@@ -15,7 +15,7 @@ function load(file, imports) {
 class GeminiError extends Error { constructor(message, status, code, retryable = false) { super(message); this.status = status; this.code = code; this.retryable = retryable; } }
 // `thread`: the other messages of the conversation, as Gmail lists them. `mail` and `todo` replace the
 // email and the model's Summary answer; `version` is the analysis version this server runs.
-function handler({ signedOut = false, superseded = false, thread = superseded ? [{ id: 'm2', internalDate: '2' }] : [], geminiFailure = null, labels = ['INBOX'], mail = null, todo = undefined, version = undefined, db = { insights: new Map(), versions: new Map(), states: new Map(), todos: new Map() } } = {}) {
+function handler({ signedOut = false, limited = false, superseded = false, thread = superseded ? [{ id: 'm2', internalDate: '2' }] : [], geminiFailure = null, labels = ['INBOX'], mail = null, todo = undefined, version = undefined, db = { insights: new Map(), versions: new Map(), states: new Map(), todos: new Map() } } = {}) {
  let generations = 0, saved, gmailReads = 0;
  const source = mail?.html ?? 'Your account is locked. Reset your access now.';
  const raw = mail
@@ -31,7 +31,11 @@ function handler({ signedOut = false, superseded = false, thread = superseded ? 
   googleapis: { google: { gmail: () => ({ users: { messages: { get: async () => { gmailReads++; return ({ data: { id: 'm1', threadId: 't1', labelIds: labels, internalDate: '1' } }); } }, threads: { get: async () => ({ data: { messages: [{ id: 'm1', internalDate: '1', labelIds: labels }, ...thread] } }) }, getProfile: async () => ({ data: { emailAddress: 'me@example.com' } }) } }), calendar: () => { throw new Error('Analysis must never write to Calendar'); } } },
   '@/lib/gmail-message': { parseGmailMessage: () => mail ? ({ subject: 'Meeting', html: source, date: mail.date, from: 'Professor <prof@example.edu>', to: 'me@example.com', cc: '' }) : ({ subject: 'Notice', html: source, unsubscribeUrl: 'https://example.com/unsubscribe', date: '2026-11-14T00:00:00Z', from: 'noreply@example.com', to: 'me@example.com', cc: '' }) },
   '@/lib/reply-draft': { emailBodyToText: (body) => body },
-  '@/lib/gemini': { generateText: async () => { generations++; if (geminiFailure) throw geminiFailure; return JSON.stringify(raw); }, GeminiError, geminiModel: () => 'test' },
+  '@/lib/gemini': { GeminiError },
+  // No AI service connected in Settings: the built-in model answers.
+  '@/lib/llm': { generateText: async () => { generations++; if (geminiFailure) throw geminiFailure; return JSON.stringify(raw); }, aiChoiceFor: async () => null, aiModel: () => 'test' },
+  // The per-user AI limit: open unless the test says this user has used it up.
+  '@/lib/ai-limit': { takeAiAllowance: async () => ({ allowed: !limited, retryAfterSeconds: limited ? 120 : 0 }) },
   '@/lib/mail-analysis': analysis,
   '@/lib/calendar-suggestion': require('../src/lib/calendar-suggestion.ts'),
   '@/lib/summary-todo': loadTodo(),
@@ -69,6 +73,14 @@ test('a superseded message retains important content and warns about newer conte
 test('analysis requires a valid session and performs no work while signed out', async () => {
  const route = handler({ signedOut: true });
  assert.equal((await route.POST(request(), { params: Promise.resolve({ id: 'm1' }) })).status, 401);
+ assert.equal(route.generations(), 0);
+});
+test('past the per-user AI limit nothing is sent to the AI, and the browser is told to stop rather than retry', async () => {
+ const route = handler({ limited: true });
+ const response = await route.POST(request(), { params: Promise.resolve({ id: 'm1' }) });
+ assert.equal(response.status, 429);
+ assert.equal((await response.json()).error, 'user_limit');
+ assert.equal(response.headers.get('Retry-After'), null, 'no Retry-After: retrying at once would only hit the limit again');
  assert.equal(route.generations(), 0);
 });
 test('a message is decided once: later opens return the stored insight and never touch its priority again', async () => {

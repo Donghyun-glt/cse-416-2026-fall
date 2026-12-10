@@ -5,6 +5,7 @@
 import { classifyPriorityWithReason, type Priority } from "@/lib/mail-priority";
 import { EMPTY_ABOUT, parseUserAbout, type UserAbout } from "@/lib/user-about";
 import { summarySection, deviceDay } from "@/lib/summary-sections";
+import { cleanApiKey, isAiProvider, keyHint, type AiConnection } from "@/lib/ai-provider";
 import type { Mail, MailTodo, SavedDraft } from "../mail-detail";
 import type { ComposeDraft } from "../compose-window";
 import { DEMO_USER, ME, buildMailbox, calendarSeed, type DemoAnalysis, type DemoMessage } from "./demo-data";
@@ -31,6 +32,7 @@ type State = {
   events: CalendarEvent[];
   about: UserAbout;
   answers: Answer[];
+  aiConnection: AiConnection;
   nextId: number;
 };
 
@@ -38,7 +40,7 @@ function createState(): State {
   const messages = new Map(buildMailbox().map((message) => [message.id, message]));
   const state: State = {
     messages, archived: new Set(), manualPriority: new Map(), analysed: new Set(), todos: new Map(), eventStates: new Map(),
-    replyStates: new Map(), replyDrafts: new Map(), composeDrafts: new Map(), events: calendarSeed(), about: { ...EMPTY_ABOUT }, answers: [], nextId: 1,
+    replyStates: new Map(), replyDrafts: new Map(), composeDrafts: new Map(), events: calendarSeed(), about: { ...EMPTY_ABOUT }, answers: [], aiConnection: null, nextId: 1,
   };
   // The sample mailbox starts with one unfinished new message in Drafts.
   const budget = messages.get("demo-draft-budget");
@@ -295,6 +297,18 @@ async function handle(url: URL, init: RequestInit): Promise<Response> {
     if (!about) return json({ error: "invalid_about" }, 400);
     s.about = about;
     return json({ about });
+  }
+  if (path === "/api/profile/ai-provider") {
+    // The demo keeps the choice for this tab only; a key is never checked with or sent to the service.
+    if (method === "GET") return json({ connection: s.aiConnection });
+    if (method === "DELETE") { s.aiConnection = null; return json({ connection: null }); }
+    const provider = body.json?.provider;
+    if (!isAiProvider(provider)) return json({ error: "invalid_provider" }, 400);
+    const apiKey = cleanApiKey(provider, body.json?.apiKey);
+    if (!apiKey) return json({ error: "invalid_key_format" }, 400);
+    await thinking(500, 900, signal);
+    s.aiConnection = { provider, keyHint: keyHint(apiKey), updatedAt: new Date().toISOString() };
+    return json({ connection: s.aiConnection });
   }
   if (path === "/api/profile/answers") {
     if (method === "GET") return json({ answers: s.answers });

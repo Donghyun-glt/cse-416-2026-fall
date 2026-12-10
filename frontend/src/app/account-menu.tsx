@@ -9,6 +9,7 @@ import { useIsPhone } from "./use-is-phone";
 import { AboutYouForm } from "./about-you-form";
 import { SummaryAnswers } from "./summary-answers";
 import { GoogleAccessSettings } from "./google-access-settings";
+import { AiProviderSettings } from "./ai-provider-settings";
 import type { GoogleAccess } from "@/lib/google";
 
 const icons = {
@@ -74,6 +75,13 @@ export function AccountMenu({ profile, access, theme, onThemeChange }: {
 }) {
   const [open, setOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // A modal dialog does not stop the page behind it from scrolling; hold it still while Settings is open.
+  useEffect(() => {
+    if (!settingsOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = previousOverflow; };
+  }, [settingsOpen]);
   // Bumped after "Delete profile and personalization history", so the About-you form reloads empty.
   const [aboutVersion, setAboutVersion] = useState(0);
   const [signingOut, setSigningOut] = useState(false);
@@ -211,7 +219,7 @@ export function AccountMenu({ profile, access, theme, onThemeChange }: {
         <ThemePicker theme={theme} onChange={onThemeChange} />
         <GoogleAccessSettings access={access} />
         {/* Mounted while Settings is open, so it always shows what is stored now. */}
-        {settingsOpen && <><AboutYouForm key={aboutVersion} /><SummaryAnswers onDeletedAll={() => setAboutVersion((version) => version + 1)} /></>}
+        {settingsOpen && <><AiProviderSettings /><AboutYouForm key={aboutVersion} /><SummaryAnswers onDeletedAll={() => setAboutVersion((version) => version + 1)} /></>}
       </dialog>
     </>
   );

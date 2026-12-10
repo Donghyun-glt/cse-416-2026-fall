@@ -20,6 +20,7 @@ function database(rowsFor) {
   const db = load("lib/mailflow-db.ts", {
     "./postgres": { query: async (text, values) => { queries.push({ text, values: JSON.parse(JSON.stringify(values)) }); return { rows: rowsFor(text) }; }, withTransaction: async () => { throw new Error("not used"); } },
     "./user-about": { ABOUT_FIELDS: [], roleText: () => "" },
+    "./ai-provider": { isAiProvider: () => true, keyHint: (key) => key.slice(-4) },
     // Stored JSON comes back as-is here; the real vault decrypts it per user.
     // lookupToken stands in for the keyed hash: recognisable here, never the key itself.
     "./data-vault": { lookupToken: (u, c, v) => v ? `h:${u}:${c}:${v}` : "", open: (u, c, v) => v, openJson: (u, c, v) => v ?? null, seal: (u, c, v) => v, sealJson: (u, c, v) => JSON.stringify(v) },

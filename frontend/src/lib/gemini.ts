@@ -82,7 +82,7 @@ function rateLimitCooldownMs(error: GenerateContentResponse["error"], now: numbe
   return DEFAULT_COOLDOWN_MS;
 }
 
-type GenerateOptions = {
+export type GenerateOptions = {
   temperature?: number;
   maxOutputTokens?: number;
   signal?: AbortSignal;

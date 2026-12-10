@@ -3,7 +3,9 @@ import type { gmail_v1 } from "googleapis";
 import { google } from "googleapis";
 import { createGoogleOAuthClient } from "@/lib/google";
 import { attachGmailSessionToUser, getGmailSession } from "@/lib/gmail-session";
-import { GeminiError, generateText, geminiModel } from "@/lib/gemini";
+import { GeminiError } from "@/lib/gemini";
+import { aiChoiceFor, aiModel, generateText } from "@/lib/llm";
+import { takeAiAllowance } from "@/lib/ai-limit";
 import { getStoredReplyDraft, saveReplyDraft, upsertUser } from "@/lib/mailflow-db";
 import { buildReplyPrompt, cleanDraft, displayNameFor, parseReplyDraftOptions } from "@/lib/reply-draft";
 
@@ -104,9 +106,11 @@ export async function POST(
     return NextResponse.json({ error: "gmail_fetch_failed" }, { status: 502 });
   }
 
+  if (!(await takeAiAllowance(userId, "draft")).allowed) return NextResponse.json({ error: "ai_user_limit" }, { status: 429 });
+  const choice = await aiChoiceFor(userId);
   try {
-    const draft = cleanDraft(await generateText(prompt, { signal: AbortSignal.timeout(30_000) }));
-    const model = geminiModel();
+    const draft = cleanDraft(await generateText(choice, prompt, { signal: AbortSignal.timeout(30_000) }));
+    const model = aiModel(choice);
     await saveReplyDraft({ ...cacheKey, draft, model }).catch((error) => {
       console.error("Reply draft cache write failed", error);
     });
@@ -117,7 +121,7 @@ export async function POST(
       const status = error.code === "rate_limited" ? 429 : error.code === "not_configured" ? 503 : error.retryable ? 503 : 502;
       // Retry-After lets the composer's "Write with AI" quietly try again, as Compose does.
       const retryAfter = error.code === "rate_limited" ? "15" : error.retryable ? "5" : undefined;
-      return NextResponse.json({ error: error.retryable && error.code !== "rate_limited" ? "ai_unavailable" : `ai_${error.code}`, detail: `${error.message} (model: ${geminiModel()})` }, { status, headers: retryAfter ? { "Retry-After": retryAfter } : undefined });
+      return NextResponse.json({ error: error.retryable && error.code !== "rate_limited" ? "ai_unavailable" : `ai_${error.code}`, detail: `${error.message} (model: ${aiModel(choice)})` }, { status, headers: retryAfter ? { "Retry-After": retryAfter } : undefined });
     }
     console.error("Gemini reply draft failed", error);
     return NextResponse.json({ error: "ai_request_failed" }, { status: 502 });

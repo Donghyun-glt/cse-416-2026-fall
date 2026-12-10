@@ -15,6 +15,7 @@ const errorMessages: Record<string, string> = {
   calendar_rate_limited: "Google Calendar is busy. Try again shortly.",
   not_configured: "Calendar analysis is not configured on this server.",
   rate_limited: "AI is busy. Try again shortly.",
+  user_limit: "You’ve reached MailFlow’s AI limit for now. Try again in a few minutes.",
   request_failed: "AI is temporarily unavailable. Try again shortly.",
   empty_response: "AI is temporarily unavailable. Try again shortly.",
 };

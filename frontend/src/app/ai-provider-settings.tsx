@@ -1,0 +1,136 @@
+"use client";
+
+import { useEffect, useId, useState } from "react";
+import { AI_PROVIDERS, AI_PROVIDER_INFO, type AiConnection, type AiProvider } from "@/lib/ai-provider";
+
+// Each service in its own colours: Claude's coral, ChatGPT's black.
+const BUTTON: Record<AiProvider, string> = {
+  anthropic: "bg-[#d97757] text-white hover:bg-[#c4643f] focus-visible:ring-[#d97757]/40",
+  openai: "bg-[#0d0d0d] text-white hover:bg-[#2a2a2a] focus-visible:ring-white/40 dark:ring-1 dark:ring-white/20",
+};
+
+function Logo({ provider }: { provider: AiProvider }) {
+  const [missing, setMissing] = useState(false);
+  if (missing) return null;
+  // Official marks go in public/brand/ (claude.svg, and a white chatgpt.svg for the black button).
+  // eslint-disable-next-line @next/next/no-img-element -- A small static SVG; next/image adds nothing here.
+  return <img src={AI_PROVIDER_INFO[provider].logo} alt="" width={18} height={18} className="h-[18px] w-[18px] shrink-0" onError={() => setMissing(true)} />;
+}
+
+const errorText = (provider: AiProvider, code: string) => {
+  const { product, company, keyPrefix } = AI_PROVIDER_INFO[provider];
+  if (code === "invalid_key_format") return `That doesn’t look like a ${product} API key. It starts with “${keyPrefix}”.`;
+  if (code === "key_rejected") return `${company} rejected this key. Check that it is active and try again.`;
+  if (code === "provider_unavailable") return `Couldn’t reach ${company} to check the key. Try again in a moment.`;
+  if (code === "too_many_attempts") return "Too many keys tried. Wait about 10 minutes, then try again.";
+  return "Couldn’t save. Please try again.";
+};
+
+/**
+ * Settings: which AI MailFlow uses. Without a connection it is MailFlow's built-in AI;
+ * with one, every AI feature (summaries, priorities, drafts) runs on the user's own key.
+ */
+export function AiProviderSettings() {
+  const [connection, setConnection] = useState<AiConnection | undefined>(undefined); // undefined = loading
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [editing, setEditing] = useState<AiProvider | null>(null);
+  const [apiKey, setApiKey] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const titleId = useId(), keyId = useId();
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/profile/ai-provider", { cache: "no-store", signal: controller.signal })
+      .then(async (response) => {
+        const data = await response.json().catch(() => null) as { connection?: AiConnection } | null;
+        if (!response.ok || !data || !("connection" in data)) throw new Error("load_failed");
+        setConnection(data.connection ?? null);
+      })
+      .catch(() => { if (!controller.signal.aborted) setLoadFailed(true); });
+    return () => controller.abort();
+  }, []);
+
+  const start = (provider: AiProvider) => { setEditing(provider); setApiKey(""); setMessage(null); };
+  async function save(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editing || busy || !apiKey.trim()) return;
+    setBusy(true); setMessage(null);
+    try {
+      const response = await fetch("/api/profile/ai-provider", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ provider: editing, apiKey }) });
+      const data = await response.json().catch(() => null) as { connection?: AiConnection; error?: string } | null;
+      if (!response.ok || !data?.connection) throw new Error(data?.error ?? "save_failed");
+      setConnection(data.connection); setEditing(null); setApiKey("");
+      setMessage({ kind: "ok", text: `Connected. MailFlow’s AI now runs on ${AI_PROVIDER_INFO[data.connection.provider].product}.` });
+    } catch (cause) { setMessage({ kind: "error", text: errorText(editing, cause instanceof Error ? cause.message : "") }); }
+    finally { setBusy(false); }
+  }
+  async function disconnect() {
+    if (busy) return;
+    setBusy(true); setMessage(null);
+    try {
+      const response = await fetch("/api/profile/ai-provider", { method: "DELETE" });
+      if (!response.ok) throw new Error("disconnect_failed");
+      setConnection(null);
+      setMessage({ kind: "ok", text: "Disconnected. MailFlow uses its built-in AI again." });
+    } catch { setMessage({ kind: "error", text: "Couldn’t disconnect. Please try again." }); }
+    finally { setBusy(false); }
+  }
+
+  const connected = connection ? AI_PROVIDER_INFO[connection.provider] : null;
+  return (
+    <section className="mt-6 border-t border-mail-line pt-5" aria-labelledby={titleId}>
+      <h3 id={titleId} className="px-1 text-xs font-semibold text-mail-muted">AI model</h3>
+      <p className="mt-1 px-1 text-xs leading-5 text-mail-muted">
+        MailFlow uses its built-in AI. Connect your own Claude or ChatGPT API key to run every AI feature on that service instead; usage is billed to your API account.
+      </p>
+
+      <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-mail-line px-3 py-2.5">
+        <div className="min-w-0">
+          <p className="text-sm font-semibold">{connection === undefined ? (loadFailed ? "Couldn’t load" : "Loading…") : connected ? connected.product : "Built-in AI"}</p>
+          <p className="mt-0.5 text-xs text-mail-muted">{connection && connected ? `${connected.company} API key ending in ${connection.keyHint}` : "Used when no service is connected"}</p>
+        </div>
+        {connection && <button type="button" onClick={() => void disconnect()} disabled={busy} className="shrink-0 rounded-lg border border-mail-line px-3 py-1.5 text-xs font-semibold transition-colors hover:bg-mail-muted-surface disabled:opacity-50">Disconnect</button>}
+      </div>
+
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        {AI_PROVIDERS.map((provider) => (
+          // Waits for the current state, but a failed load must not lock the buttons for good.
+          <button key={provider} type="button" onClick={() => start(provider)} disabled={busy || (connection === undefined && !loadFailed)}
+            aria-expanded={editing === provider}
+            className={`inline-flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-[13px] font-bold transition focus-visible:outline-none focus-visible:ring-4 disabled:opacity-50 ${BUTTON[provider]}`}>
+            <Logo provider={provider} />
+            {connection?.provider === provider ? `Change ${AI_PROVIDER_INFO[provider].product} key` : `Connect ${AI_PROVIDER_INFO[provider].product}`}
+          </button>
+        ))}
+      </div>
+
+      {editing && (
+        <form onSubmit={save} className="mt-3 rounded-lg border border-mail-line bg-mail-muted-surface px-3 py-3 text-xs leading-5">
+          <label htmlFor={keyId} className="block font-semibold text-mail-secondary">{AI_PROVIDER_INFO[editing].company} API key</label>
+          <input id={keyId} type="password" autoComplete="off" spellCheck={false} value={apiKey} onChange={(event) => setApiKey(event.target.value)}
+            placeholder={`${AI_PROVIDER_INFO[editing].keyPrefix}…`} disabled={busy}
+            className="mt-1 w-full rounded-lg border border-mail-line bg-mail-surface px-3 py-2 text-sm text-foreground outline-none focus:ring-2 focus:ring-mail-accent/40 disabled:opacity-60" />
+          <p className="mt-2 text-mail-muted">
+            An API key, not a {editing === "anthropic" ? "Claude Pro or Max" : "ChatGPT Plus or Pro"} subscription. Your email text is then sent to {AI_PROVIDER_INFO[editing].company} for AI features.{" "}
+            <a href={AI_PROVIDER_INFO[editing].keyUrl} target="_blank" rel="noopener noreferrer" className="font-semibold text-mail-accent hover:underline">
+              Get a key<span aria-hidden="true"> ↗</span><span className="sr-only"> (opens in a new tab)</span>
+            </a>
+          </p>
+          <p className="mt-2 rounded-md bg-mail-warning-tint px-2.5 py-2 text-mail-warning">
+            <span className="font-semibold">Protect your spending:</span> create a key just for MailFlow and set a spending limit for it, so a mistake or misuse can never cost more than you chose.{" "}
+            <a href={AI_PROVIDER_INFO[editing].limitsUrl} target="_blank" rel="noopener noreferrer" className="font-semibold underline">
+              Set a limit in the {AI_PROVIDER_INFO[editing].company} console<span aria-hidden="true"> ↗</span><span className="sr-only"> (opens in a new tab)</span>
+            </a>
+          </p>
+          <div className="mt-2 flex items-center gap-3">
+            <button type="submit" disabled={busy || !apiKey.trim()} className="rounded-lg bg-[#5944d8] px-3 py-1.5 font-bold text-white hover:bg-[#4936c2] disabled:opacity-50">{busy ? "Checking…" : "Save"}</button>
+            <button type="button" onClick={() => setEditing(null)} disabled={busy} className="font-semibold text-mail-secondary hover:underline disabled:opacity-50">Cancel</button>
+          </div>
+        </form>
+      )}
+      {loadFailed && connection === undefined && !message && <p role="alert" className="mt-2 px-1 text-xs text-mail-danger">Couldn’t load your AI setting. You can still connect a service.</p>}
+      {message && <p role={message.kind === "error" ? "alert" : "status"} className={`mt-2 px-1 text-xs ${message.kind === "error" ? "text-mail-danger" : "text-mail-success"}`}>{message.text}</p>}
+    </section>
+  );
+}

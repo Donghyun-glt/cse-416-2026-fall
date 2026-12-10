@@ -3,6 +3,7 @@ import { query, withTransaction } from "./postgres";
 import { ABOUT_FIELDS, roleText, type UserAbout } from "./user-about";
 import type { SummaryAnswer, TodoTriage } from "./summary-todo";
 import { lookupToken, open, openJson, seal, sealJson } from "./data-vault";
+import { isAiProvider, keyHint, type AiProvider } from "./ai-provider";
 
 // Content columns (drafts, AI readings, edited event details, About-you answers, task
 // text) are encrypted per user before they reach the database; see data-vault.ts.
@@ -425,6 +426,49 @@ export async function saveUserAbout(userId: number, about: UserAbout) {
 
 export async function deleteUserAbout(userId: number) {
   await query("DELETE FROM user_about WHERE user_id = $1", [userId]);
+}
+
+/** The AI service the user connected in Settings, with its decrypted key, or null for MailFlow's built-in models. */
+export async function getAiProvider(userId: number): Promise<{ provider: AiProvider; apiKey: string; keyHint: string; updatedAt: string } | null> {
+  const result = await query<{ provider: string; api_key: string; key_hint: string; updated_at: Date }>(
+    "SELECT provider, api_key, key_hint, updated_at FROM user_ai_provider WHERE user_id = $1", [userId]);
+  const row = result.rows[0];
+  if (!row || !isAiProvider(row.provider)) return null;
+  const apiKey = open(userId, "user_ai_provider.api_key", row.api_key);
+  return apiKey ? { provider: row.provider, apiKey, keyHint: row.key_hint, updatedAt: row.updated_at.toISOString() } : null;
+}
+
+/** Connects (or replaces) the user's AI service. Only the Settings route calls this, with a key that was just verified. */
+export async function saveAiProvider(userId: number, provider: AiProvider, apiKey: string) {
+  const result = await query<{ updated_at: Date }>(`
+    INSERT INTO user_ai_provider (user_id, provider, api_key, key_hint, updated_at)
+    VALUES ($1, $2, $3, $4, NOW())
+    ON CONFLICT (user_id) DO UPDATE SET provider = EXCLUDED.provider, api_key = EXCLUDED.api_key, key_hint = EXCLUDED.key_hint, updated_at = NOW()
+    RETURNING updated_at
+  `, [userId, provider, seal(userId, "user_ai_provider.api_key", apiKey), keyHint(apiKey)]);
+  return result.rows[0].updated_at.toISOString();
+}
+
+export async function deleteAiProvider(userId: number) {
+  await query("DELETE FROM user_ai_provider WHERE user_id = $1", [userId]);
+}
+
+/**
+ * Counts one AI request of `bucket` for the user in a fixed window and returns the new count
+ * and the seconds left in the window. One statement, so requests that arrive together are
+ * all counted; a window that has passed starts over at 1.
+ */
+export async function countAiRequest(userId: number, bucket: string, windowSeconds: number) {
+  const result = await query<{ count: number; remaining: string }>(`
+    INSERT INTO ai_rate_limits AS l (user_id, bucket, window_start, count)
+    VALUES ($1, $2, NOW(), 1)
+    ON CONFLICT (user_id, bucket) DO UPDATE SET
+      count = CASE WHEN l.window_start <= NOW() - make_interval(secs => $3) THEN 1 ELSE l.count + 1 END,
+      window_start = CASE WHEN l.window_start <= NOW() - make_interval(secs => $3) THEN NOW() ELSE l.window_start END
+    RETURNING count, EXTRACT(EPOCH FROM (window_start + make_interval(secs => $3) - NOW())) AS remaining
+  `, [userId, bucket, windowSeconds]);
+  const row = result.rows[0];
+  return { count: Number(row.count), remainingSeconds: Math.max(1, Math.ceil(Number(row.remaining))) };
 }
 
 export type TodoStatus = "open" | "done" | "not_relevant";

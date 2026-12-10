@@ -90,6 +90,7 @@ function looksAutomated(from: string, unsubscribeUrl: string) {
 const aiErrorMessage: Record<string, string> = {
   ai_not_configured: "AI drafting is not configured on this server (GEMINI_API_KEY missing).",
   ai_rate_limited: "AI is busy right now. Wait a few seconds and try again.",
+  ai_user_limit: "You’ve reached MailFlow’s AI limit for now. Try again in a few minutes.",
   ai_unavailable: "AI is overloaded right now (Gemini is turning requests away). Try again in a minute.",
   gmail_fetch_failed: "Could not load the original message for the AI draft.",
 };

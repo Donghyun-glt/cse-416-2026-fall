@@ -80,7 +80,10 @@ async function loadStoredInsights(ids: string[]): Promise<Map<string, Insight>> 
  */
 function withCardMove(update: () => void) {
   const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  if (reduceMotion || typeof document.startViewTransition !== "function") { update(); return; }
+  // A view transition captures and redraws the whole page, open dialogs included, so a card
+  // moving behind Settings (or any open overlay) would make it flicker. Move it without one then.
+  const covered = Boolean(document.querySelector("dialog[open]")) || document.body.style.overflow === "hidden";
+  if (reduceMotion || covered || typeof document.startViewTransition !== "function") { update(); return; }
   document.startViewTransition(() => flushSync(update));
 }
 

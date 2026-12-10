@@ -5,7 +5,9 @@ import { createGoogleOAuthClient } from "@/lib/google";
 import { attachGmailSessionToUser, getGmailSessionWithUser } from "@/lib/gmail-session";
 import { parseGmailMessage } from "@/lib/gmail-message";
 import { emailBodyToText } from "@/lib/reply-draft";
-import { generateText, GeminiError, geminiModel } from "@/lib/gemini";
+import { GeminiError } from "@/lib/gemini";
+import { aiChoiceFor, aiModel, generateText, type AiChoice } from "@/lib/llm";
+import { takeAiAllowance } from "@/lib/ai-limit";
 import { decideTodo, profileForPrompt } from "@/lib/summary-todo";
 import { candidateKeys, type CalendarSuggestion } from "@/lib/calendar-suggestion";
 import { ANALYSIS_VERSION, analysisPrompt, analysisSchema, validateMailAnalysis, type AnalysisContext } from "@/lib/mail-analysis";
@@ -20,13 +22,13 @@ import { createTodoItem, getCalendarEventStates, getCurrentMessageInsight, getMe
 // requests that race each other.
 const cache = new Map<string, { raw: unknown; expires: number }>();
 const pending = new Map<string, Promise<unknown>>();
-async function analyze(source: string, context: AnalysisContext, key: string) {
+async function analyze(choice: AiChoice, source: string, context: AnalysisContext, key: string) {
   const cached = cache.get(key);
   if (cached && cached.expires > Date.now()) return cached.raw;
   if (pending.has(key)) return pending.get(key)!;
   const work = (async () => {
     // 45 s in all; one attempt may use 25 s, so a request Gemini holds while overloaded still leaves time to retry.
-    const response = await generateText(analysisPrompt(source, context), { temperature: 0, maxOutputTokens: 6500, responseJsonSchema: analysisSchema, signal: AbortSignal.timeout(45000), attemptTimeoutMs: 25000 });
+    const response = await generateText(choice, analysisPrompt(source, context), { temperature: 0, maxOutputTokens: 6500, responseJsonSchema: analysisSchema, signal: AbortSignal.timeout(45000), attemptTimeoutMs: 25000 });
     const raw: unknown = JSON.parse(response);
     validateMailAnalysis(raw, source, context); // Never cache malformed responses.
     if (cache.size >= 100) cache.delete(cache.keys().next().value!);
@@ -99,8 +101,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     // What they answered before when Summary asked "Is this for you?" (also read-only here).
     const answers = session.userId === null ? [] : await listSummaryAnswers(session.userId).catch(() => []);
     const context: AnalysisContext = { recipientProfile, ...(answers.length > 0 ? { recipientAnswers: answers } : {}), sentAt, now: new Date().toISOString(), recipient, from: mail.from, to: mail.to, cc: mail.cc, timeZone, superseded, truncated: fullSource.length > source.length, automated: Boolean(mail.unsubscribeUrl) || /no-?reply|notification/i.test(mail.from) };
-    const key = createHash("sha256").update(JSON.stringify([ANALYSIS_VERSION, geminiModel(), recipient, id, source, sentAt, timeZone, superseded, recipientProfile, answers])).digest("hex");
-    const raw = await analyze(source, context, key);
+    // Per-user cap on AI reads; no Retry-After, so the browser shows the limit instead of asking again at once.
+    if (!(await takeAiAllowance(session.userId, "analysis")).allowed) return NextResponse.json({ error: "user_limit" }, { status: 429 });
+    const choice = await aiChoiceFor(session.userId);
+    const key = createHash("sha256").update(JSON.stringify([ANALYSIS_VERSION, aiModel(choice), recipient, id, source, sentAt, timeZone, superseded, recipientProfile, answers])).digest("hex");
+    const raw = await analyze(choice, source, context, key);
     const analysis = validateMailAnalysis(raw, source, context);
     // Classification failure/storage failure must not turn into a false "no event".
     // An automatic result can never overwrite a manual priority, including races.
