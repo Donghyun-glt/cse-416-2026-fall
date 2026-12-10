@@ -35,7 +35,7 @@ function handler(route, configured = true, options = {}) {
     },
     async getToken(code) {
       assert.equal(code, "valid-code");
-      return { tokens: { access_token: "fake-access", refresh_token: "fake-refresh" } };
+      return { tokens: { access_token: "fake-access", refresh_token: "fake-refresh", ...(options.tokenScope ? { scope: options.tokenScope } : {}) } };
     },
   };
   const source = readFileSync(resolve(__dirname, `../src/app/api/google/${route}/route.ts`), "utf8");
@@ -270,4 +270,20 @@ test("if Google cannot be reached nothing is removed, and other sites cannot dis
   assert.ok(route.sessions.has("current"));
   assert.equal((await disconnect(route, [], "cross-site")).status, 403);
   assert.ok(route.sessions.has("current"));
+});
+
+test("a service left unticked on Google's page is reported after sign-in", async () => {
+  const connect = handler("connect");
+  const asked = await connect.GET(request("/api/google/connect?services=gmail,calendar"));
+  assert.equal(asked.cookies.get("gmail_oauth_services").value, "gmail,calendar");
+
+  const route = handler("callback", true, { tokenScope: "https://www.googleapis.com/auth/calendar.events openid email profile" });
+  const response = await route.GET(request("/api/google/callback?state=expected&code=valid-code", "gmail_oauth_state=expected; gmail_oauth_services=gmail,calendar"));
+  assert.equal(response.headers.get("location"), "https://mailflow.test/?missed=gmail");
+  assert.equal(route.sessions.size, 1); // still signed in with what was granted
+  assert.equal(response.cookies.get("gmail_oauth_services").value, "");
+
+  const all = handler("callback", true, { tokenScope: "https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/calendar.events" });
+  const ok = await all.GET(request("/api/google/callback?state=expected&code=valid-code", "gmail_oauth_state=expected; gmail_oauth_services=gmail,calendar"));
+  assert.equal(ok.headers.get("location"), "https://mailflow.test/");
 });

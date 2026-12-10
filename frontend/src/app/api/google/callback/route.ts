@@ -1,12 +1,14 @@
 import { type NextRequest, NextResponse } from "next/server";
-import { createGoogleOAuthClient } from "@/lib/google";
+import { GOOGLE_SERVICE_SCOPES, createGoogleOAuthClient, parseGoogleServices } from "@/lib/google";
 import { createGmailSession } from "@/lib/gmail-session";
 
-function redirectAfterLogin(request: NextRequest, error?: string) {
+function redirectAfterLogin(request: NextRequest, error?: string, missed: string[] = []) {
   const url = new URL("/", request.url);
   if (error) url.searchParams.set("error", error);
+  if (missed.length) url.searchParams.set("missed", missed.join(","));
   const response = NextResponse.redirect(url);
   response.cookies.delete("gmail_oauth_state");
+  response.cookies.delete("gmail_oauth_services");
   return response;
 }
 
@@ -27,7 +29,13 @@ export async function GET(request: NextRequest) {
     const { tokens } = await oauth2Client.getToken(code);
     const session = await createGmailSession(tokens);
 
-    const response = redirectAfterLogin(request);
+    // Services asked for but left unticked on Google's consent page: signed in without them,
+    // and the app says so instead of quietly showing them as off.
+    const granted = tokens.scope?.split(" ") ?? [];
+    const asked = parseGoogleServices(request.cookies.get("gmail_oauth_services")?.value ?? "");
+    const missed = tokens.scope ? asked.filter((service) => !granted.includes(GOOGLE_SERVICE_SCOPES[service])) : [];
+
+    const response = redirectAfterLogin(request, undefined, missed);
     response.cookies.set("gmail_session", session, {
       httpOnly: true,
       sameSite: "lax",

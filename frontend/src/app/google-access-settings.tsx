@@ -53,7 +53,8 @@ export function GoogleAccessSettings({ access }: { access: GoogleAccess | null }
     if (removal === "all") return "MailFlow’s access to your Google account ends now and you are signed out. Your MailFlow settings stay; signing in again asks Google for access afresh.";
     const kept = SERVICES.filter((service) => service.id !== removal && granted[service.id]);
     if (kept.length === 0) return "This is the only Google service MailFlow uses, so removing it also signs you out.";
-    return `Google can only take back all of MailFlow’s access at once. MailFlow removes it, then opens Google’s sign-in page so you can turn ${kept.map((service) => service.name).join(" and ")} back on. If you close that page, you stay signed out.`;
+    const rest = kept.map((service) => service.name).join(" and ");
+    return `Google doesn’t let an app give back just one permission, so MailFlow ends all of its Google access first. Google’s permission page then opens and asks only for ${rest}: tick its checkbox there, or ${rest} stays off too. If you close that page instead, you are signed out and nothing stays connected.`;
   }
 
   const confirmBox = (removal: Removal, label: string) => confirming === removal && (

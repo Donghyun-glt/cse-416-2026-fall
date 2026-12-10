@@ -47,6 +47,16 @@ export async function GET(request: NextRequest) {
     maxAge: 10 * 60,
   });
 
+  // What this trip asked for, so the callback can tell the user if Google's page came back
+  // without it (Google shows each service as a checkbox the user must tick).
+  response.cookies.set("gmail_oauth_services", services.join(","), {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 10 * 60,
+  });
+
   return response;
 }
 

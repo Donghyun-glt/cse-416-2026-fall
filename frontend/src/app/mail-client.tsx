@@ -106,13 +106,29 @@ function formatTime(value: string, now = new Date()) {
   return new Intl.DateTimeFormat("en-US", { month: "numeric", day: "numeric", year: "2-digit" }).format(date);
 }
 
+const serviceNames = { gmail: "Gmail", calendar: "Google Calendar" } as const;
+
+/** After a sign-in where Google's page came back without a service the user was asked for. */
+function MissedAccess({ services, onDismiss }: { services: ("gmail" | "calendar")[]; onDismiss: () => void }) {
+  const names = services.map((service) => serviceNames[service]).join(" and ");
+  return (
+    <div role="alert" className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-mail-line bg-mail-accent-tint px-4 py-3 text-sm">
+      <p className="min-w-0 flex-1"><b>{names} {services.length > 1 ? "weren’t" : "wasn’t"} allowed.</b> On Google’s page each service has a checkbox, and only ticked ones are shared with MailFlow.</p>
+      <span className="flex shrink-0 items-center gap-3">
+        <a href={`/api/google/connect?services=${services.join(",")}`} className="rounded-lg bg-[#5944d8] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#4936c2]">Try again</a>
+        <button type="button" onClick={onDismiss} className="text-xs font-semibold text-mail-secondary hover:underline">Dismiss</button>
+      </span>
+    </div>
+  );
+}
+
 /** What every mail screen shows while the user has Gmail access turned off. */
 function GmailOff({ calendar, onOpenCalendar }: { calendar: boolean; onOpenCalendar: () => void }) {
   return (
     <div className="mx-auto max-w-lg rounded-[18px] border border-mail-line bg-mail-surface px-6 py-12 text-center">
       <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-mail-accent-tint text-mail-accent"><Icon name="inbox" /></div>
       <p className="mt-4 font-bold">Gmail access is off</p>
-      <p className="mt-1 text-sm leading-6 text-mail-muted">MailFlow can’t read or send your mail right now. Connect Gmail again whenever you like; nothing else changes.</p>
+      <p className="mt-1 text-sm leading-6 text-mail-muted">MailFlow can’t read or send your mail right now. Connect Gmail again whenever you like; on Google’s page, tick the Gmail box.</p>
       <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
         <a href="/api/google/connect?services=gmail" className="rounded-xl bg-[#5944d8] px-5 py-2.5 text-sm font-bold text-white transition hover:bg-[#4936c2]">Connect Gmail</a>
         {calendar && <button type="button" onClick={onOpenCalendar} className="rounded-xl px-4 py-2.5 text-sm font-bold text-mail-accent hover:bg-mail-accent-tint">Open Calendar</button>}
@@ -189,10 +205,12 @@ function ErrorBanner({ children }: { children: ReactNode }) {
   return <p role="alert" className="rounded-[10px] border border-mail-danger-line bg-mail-danger-tint px-4 py-3 text-[13px] text-mail-danger">{children}</p>;
 }
 
-export function MailClient({ initialConnected, initialTheme, loginError }: {
+export function MailClient({ initialConnected, initialTheme, loginError, missedServices }: {
   initialConnected: boolean;
   initialTheme: MailTheme;
   loginError?: string;
+  /** "gmail,calendar": asked for on Google's page in the last sign-in but left unticked. */
+  missedServices?: string;
 }) {
   const [theme, setTheme] = useState(initialTheme);
   const [summaryPending, setSummaryPending] = useState<string[]>([]);
@@ -217,6 +235,14 @@ export function MailClient({ initialConnected, initialTheme, loginError }: {
   const [compose, setCompose] = useState<{ key: number; initial: ComposeDraft | null } | null>(null);
   const [composeCloseRequest, setComposeCloseRequest] = useState(0);
   const [notice, setNotice] = useState("");
+  const [missed, setMissed] = useState(() => (missedServices ?? "").split(",").filter((name): name is "gmail" | "calendar" => name === "gmail" || name === "calendar"));
+  // Shown once: take ?missed= out of the address so a reload does not show it again.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has("missed")) return;
+    url.searchParams.delete("missed");
+    window.history.replaceState(window.history.state, "", url);
+  }, []);
   const [profile, setProfile] = useState<UserProfile>({ name: "", email: "" });
   // What the user let MailFlow use; null until the profile says. Without Gmail only the
   // Calendar tab works, and every mail screen offers to connect Gmail instead.
@@ -926,6 +952,7 @@ export function MailClient({ initialConnected, initialTheme, loginError }: {
 
       {/* Bottom padding keeps the last row clear of the dock (phones: the tab bar and the compose button). */}
       <div className="px-[clamp(14px,5vw,80px)] pb-24 pt-[26px] max-sm:pb-[calc(150px+env(safe-area-inset-bottom))] max-sm:pt-4 sm:pb-[120px]">
+        {missed.length > 0 && <MissedAccess services={missed} onDismiss={() => setMissed([])} />}
         {gmailOff && view !== "calendar" ? <GmailOff calendar={access?.calendar ?? false} onOpenCalendar={() => changeView("calendar")} /> : selectedMail ? (
           <MailDetail
             key={selectedMail.id}
