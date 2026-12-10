@@ -91,11 +91,18 @@ function Wordmark({ large = false, onDark = false }: { large?: boolean; onDark?:
   );
 }
 
-function formatTime(value: string) {
+/** How long after arrival Gmail's list keeps showing a clock time, even past midnight. */
+const LIST_CLOCK_HOURS = 12;
+
+// Gmail's list rule: a clock time for today's or recent mail, "Dec 9" for older mail this
+// year, and "3/14/25" for earlier years.
+function formatTime(value: string, now = new Date()) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
-  if (date.toDateString() !== new Date().toDateString()) return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }).format(date);
-  return new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" }).format(date);
+  const recent = now.getTime() - date.getTime() < LIST_CLOCK_HOURS * 3_600_000;
+  if (date.toDateString() === now.toDateString() || recent) return new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" }).format(date);
+  if (date.getFullYear() === now.getFullYear()) return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }).format(date);
+  return new Intl.DateTimeFormat("en-US", { month: "numeric", day: "numeric", year: "2-digit" }).format(date);
 }
 
 function startOfToday() {

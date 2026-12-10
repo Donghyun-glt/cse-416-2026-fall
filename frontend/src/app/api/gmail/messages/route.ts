@@ -10,7 +10,7 @@ import { ANALYSIS_VERSION } from "@/lib/mail-analysis";
 
 // Lists only need what a row shows. Bodies and attachments are fetched by
 // GET /api/gmail/messages/[id] when the user opens a message.
-const LIST_HEADERS = ["Subject", "From", "To", "Cc", "Date", "List-Unsubscribe"];
+const LIST_HEADERS = ["Subject", "From", "To", "Cc", "Date", "List-Unsubscribe", "Received"];
 const SUMMARY_DISCOVERY_SIZE = 50;
 // Gmail allows each user about 250 quota units a second and a message read costs 5, so at
 // most 50 reads are in flight at once. A mailbox page (50 messages) still goes out in one go;

@@ -266,6 +266,22 @@ function unsubscribeUrl(header: string) {
     ?? "";
 }
 
+/**
+ * When the message landed in this mailbox: the timestamp of the topmost Received header (the
+ * last hop, written by Google on delivery). Gmail's own list shows this time. internalDate can
+ * equal the sender's Date header instead, which is minutes early for bulk mail. Falls back to
+ * internalDate when there is no usable Received header.
+ */
+function deliveredAt(message: gmail_v1.Schema$Message) {
+  const internal = Number(message.internalDate) || 0;
+  const received = message.payload?.headers?.find((header) => header.name?.toLowerCase() === "received")?.value ?? "";
+  const stamp = Date.parse(received.slice(received.lastIndexOf(";") + 1).trim());
+  if (!received.includes(";") || Number.isNaN(stamp)) return internal;
+  // A Received stamp far from internalDate is a broken server clock, not the delivery time.
+  if (internal && (stamp < internal - 86_400_000 || stamp > internal + 7 * 86_400_000)) return internal;
+  return stamp;
+}
+
 export function parseGmailMessage(message: gmail_v1.Schema$Message) {
   const headers = new Map(
     (message.payload?.headers ?? []).map((header) => [
@@ -297,8 +313,8 @@ export function parseGmailMessage(message: gmail_v1.Schema$Message) {
     subject: headers.get("subject") || "(제목 없음)",
     from: headers.get("from") || "알 수 없는 발신자",
     date: headers.get("date") || "",
-    /** When Google received the message (ms). Gmail shows this time, not the sender's Date header. */
-    receivedAt: Number(message.internalDate) || 0,
+    /** When the message was delivered here (ms). Gmail shows this time, not the sender's Date header. */
+    receivedAt: deliveredAt(message),
     to: headers.get("to") || "",
     cc: headers.get("cc") || "",
     unsubscribeUrl: unsubscribeUrl(headers.get("list-unsubscribe") ?? ""),

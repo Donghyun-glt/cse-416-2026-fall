@@ -169,3 +169,17 @@ test("relative days count calendar days like Gmail, not 24-hour blocks", () => {
   assert.match(exports.gmailTime(new Date(2026, 11, 7, 9, 7).toISOString(), now), /\(1 day ago\)$/);
   assert.match(exports.gmailTime(new Date(2026, 11, 8, 8, 4).toISOString(), now), /\(3 hours ago\)$/);
 });
+
+test("receivedAt follows the topmost Received header, like Gmail's list", () => {
+  const parseGmailMessage = loadParser();
+  const headers = [
+    { name: "Received", value: "by 2002:a05:6a10:1234 with SMTP id x; Wed, 9 Dec 2026 07:33:10 -0800 (PST)" },
+    { name: "Received", value: "from mx.example.com by relay; Wed, 9 Dec 2026 07:06:58 -0800" },
+    { name: "Date", value: "Wed, 9 Dec 2026 15:06:57 +0000" },
+  ];
+  const sent = Date.parse("Wed, 9 Dec 2026 15:06:57 +0000");
+  assert.equal(parseGmailMessage({ id: "a", internalDate: String(sent), payload: { headers } }).receivedAt, Date.parse("Wed, 9 Dec 2026 07:33:10 -0800"));
+  // No Received header, or a nonsense one: internalDate stays.
+  assert.equal(parseGmailMessage({ id: "b", internalDate: String(sent), payload: { headers: headers.slice(2) } }).receivedAt, sent);
+  assert.equal(parseGmailMessage({ id: "c", internalDate: String(sent), payload: { headers: [{ name: "Received", value: "by x; Thu, 1 Jan 1970 00:00:00 +0000" }] } }).receivedAt, sent);
+});
