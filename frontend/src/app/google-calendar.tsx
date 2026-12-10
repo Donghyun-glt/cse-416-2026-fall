@@ -103,7 +103,7 @@ export function GoogleCalendar() {
           </div>
           <button type="button" onClick={showForm} className={primaryButton}>+ Add event</button>
         </>} />
-      {reauthorize && <p className="mb-4 rounded-[10px] bg-mail-accent-tint p-4 text-[13px]">Calendar access is required. <a href="/api/google/connect" className="font-bold text-mail-accent underline">Reconnect Google account</a></p>}
+      {reauthorize && <p className="mb-4 rounded-[10px] bg-mail-accent-tint p-4 text-[13px]">Calendar access is off. <a href="/api/google/connect?services=calendar" className="font-bold text-mail-accent underline">Connect Google Calendar</a></p>}
       {error && <p role="alert" className="mb-4 rounded-[10px] border border-mail-danger-line bg-mail-danger-tint p-4 text-[13px] text-mail-danger">{error}</p>}
       <div className="grid grid-cols-7 border-l border-t border-mail-line">
         {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => <b key={day} className="border-b border-r border-mail-line py-3 text-center text-[11px] font-bold text-mail-muted">{day}</b>)}

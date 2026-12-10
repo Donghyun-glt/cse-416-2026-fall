@@ -1,6 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { google } from "googleapis";
-import { createGoogleOAuthClient, GMAIL_MODIFY_SCOPE } from "@/lib/google";
+import { accessFromScopes, createGoogleOAuthClient } from "@/lib/google";
 import { attachGmailSessionToUser, getGmailSession } from "@/lib/gmail-session";
 import { upsertUser } from "@/lib/mailflow-db";
 
@@ -37,34 +37,46 @@ export async function GET(request: NextRequest) {
     const oauth2Client = createGoogleOAuthClient();
     oauth2Client.setCredentials(tokens);
 
-    const gmail = google.gmail({ version: "v1", auth: oauth2Client });
-    const gmailProfile = await gmail.users.getProfile({ userId: "me" });
-    const email = gmailProfile.data.emailAddress ?? "";
-    let name = "";
-    let picture = "";
-    let requiresProfileAuthorization = false;
     let grantedScopes = tokens.scope?.split(" ").filter(Boolean) ?? [];
-
     if (grantedScopes.length === 0 && tokens.access_token) {
       try {
         const tokenInfo = await oauth2Client.getTokenInfo(tokens.access_token);
         grantedScopes = tokenInfo.scopes;
       } catch {
-        // A later Gmail mutation will still return a clear permission error if
-        // this older token cannot be inspected.
+        // Unknown scopes count as everything (accessFromScopes); a Gmail or Calendar call
+        // still fails clearly if this older token lacks one.
       }
     }
+    // Gmail and Calendar can each be off: left unticked on Google's consent screen, or
+    // removed in Settings. The app hides what it cannot use and offers to reconnect.
+    const access = accessFromScopes(grantedScopes);
 
+    // MailFlow's records are keyed by the Gmail address, as before; without Gmail access the
+    // account's sign-in address (the same mailbox) stands in.
+    let email = "";
+    if (access.gmail) {
+      const gmail = google.gmail({ version: "v1", auth: oauth2Client });
+      email = (await gmail.users.getProfile({ userId: "me" })).data.emailAddress ?? "";
+    }
+    let name = "";
+    let picture = "";
+    let requiresProfileAuthorization = false;
     try {
       const oauth = google.oauth2({ version: "v2", auth: oauth2Client });
       const userInfo = await oauth.userinfo.get();
+      email ||= userInfo.data.email ?? "";
       name = userInfo.data.name?.trim() ?? "";
       picture = profilePicture(userInfo.data.picture);
     } catch (profileScopeError) {
       // Sessions created before profile scope was added can still use Gmail's
       // email address and receive a stable local-part fallback name.
       const status = getHttpStatus(profileScopeError);
+      if (status === 401 && !email) throw profileScopeError; // revoked grant: handled below
       requiresProfileAuthorization = status === 401 || status === 403;
+    }
+    if (!email) {
+      // Neither Gmail nor the profile can say who this is: sign in again.
+      return NextResponse.json({ connected: false }, { status: 401 });
     }
 
     const displayName = name || fallbackName(email);
@@ -76,11 +88,15 @@ export async function GET(request: NextRequest) {
       name: displayName,
       email,
       picture,
+      access,
       requiresProfileAuthorization,
-      requiresMailboxAuthorization:
-        grantedScopes.length > 0 && !grantedScopes.includes(GMAIL_MODIFY_SCOPE),
     });
   } catch (profileError) {
+    // The grant was revoked outside MailFlow (the Google Account page): this session is over.
+    const status = getHttpStatus(profileError);
+    if (status === 401 || String((profileError as { message?: unknown })?.message ?? "").includes("invalid_grant")) {
+      return NextResponse.json({ connected: false }, { status: 401 });
+    }
     console.error("Google profile request failed", profileError);
     return NextResponse.json({ error: "profile_request_failed" }, { status: 502 });
   }

@@ -2,11 +2,19 @@ import { randomBytes } from "node:crypto";
 import { type NextRequest, NextResponse } from "next/server";
 import {
   createGoogleOAuthClient,
-  CALENDAR_EVENTS_SCOPE,
-  GMAIL_MODIFY_SCOPE,
   GOOGLE_PROFILE_SCOPES,
+  GOOGLE_SERVICE_SCOPES,
+  GOOGLE_SERVICES,
+  parseGoogleServices,
 } from "@/lib/google";
 
+/**
+ * GET /api/google/connect[?services=gmail,calendar]
+ * Sends this tab to Google's consent screen. Without `services` it asks for Gmail and
+ * Calendar; with it, only those (to add one service later, or to sign back in with only
+ * the services the user kept after removing one in Settings). Services granted earlier are
+ * kept (include_granted_scopes), so adding Calendar never drops Gmail.
+ */
 export async function GET(request: NextRequest) {
   const state = randomBytes(32).toString("hex");
   if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET || !process.env.GOOGLE_REDIRECT_URI) {
@@ -19,12 +27,14 @@ export async function GET(request: NextRequest) {
     url.searchParams.set("error", "storage_not_configured");
     return NextResponse.redirect(url);
   }
+  const asked = request.nextUrl.searchParams.get("services");
+  const services = asked === null ? GOOGLE_SERVICES : parseGoogleServices(asked);
   const oauth2Client = createGoogleOAuthClient();
   const authorizationUrl = oauth2Client.generateAuthUrl({
     access_type: "offline",
     prompt: "select_account consent",
     include_granted_scopes: true,
-    scope: [GMAIL_MODIFY_SCOPE, CALENDAR_EVENTS_SCOPE, ...GOOGLE_PROFILE_SCOPES],
+    scope: [...services.map((service) => GOOGLE_SERVICE_SCOPES[service]), ...GOOGLE_PROFILE_SCOPES],
     state,
   });
 

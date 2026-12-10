@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Reac
 import { GOOGLE_REAUTH_ATTEMPT_KEY } from "@/lib/google-login";
 import { MAIL_THEME_COOKIE, type MailTheme } from "@/lib/mail-theme";
 import { AccountMenu } from "./account-menu";
+import type { GoogleAccess } from "@/lib/google";
 import { ActionRail, viewIcons, type MailView } from "./action-rail";
 import { MobileTabBar } from "./mobile-tab-bar";
 import { GoogleCalendar } from "./google-calendar";
@@ -27,7 +28,7 @@ const SYNC_MS = 15_000;
 const SUMMARY_SYNC_MS = 60_000;
 const FULL_SYNC_MS = 2 * 60_000;
 type UserProfile = { name: string; email: string; picture?: string };
-type ProfileResponse = Partial<UserProfile> & { requiresProfileAuthorization?: boolean; requiresMailboxAuthorization?: boolean };
+type ProfileResponse = Partial<UserProfile> & { access?: GoogleAccess; requiresProfileAuthorization?: boolean };
 // One entry per screen the browser's Back button should return to.
 type HistoryState = { mailflow: true; view: View; mailId: string | null; search?: string };
 type BulkAction = "archive" | "spam" | "notSpam" | "read" | "unread";
@@ -103,6 +104,21 @@ function formatTime(value: string, now = new Date()) {
   if (date.toDateString() === now.toDateString() || recent) return new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" }).format(date);
   if (date.getFullYear() === now.getFullYear()) return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }).format(date);
   return new Intl.DateTimeFormat("en-US", { month: "numeric", day: "numeric", year: "2-digit" }).format(date);
+}
+
+/** What every mail screen shows while the user has Gmail access turned off. */
+function GmailOff({ calendar, onOpenCalendar }: { calendar: boolean; onOpenCalendar: () => void }) {
+  return (
+    <div className="mx-auto max-w-lg rounded-[18px] border border-mail-line bg-mail-surface px-6 py-12 text-center">
+      <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-mail-accent-tint text-mail-accent"><Icon name="inbox" /></div>
+      <p className="mt-4 font-bold">Gmail access is off</p>
+      <p className="mt-1 text-sm leading-6 text-mail-muted">MailFlow can’t read or send your mail right now. Connect Gmail again whenever you like; nothing else changes.</p>
+      <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+        <a href="/api/google/connect?services=gmail" className="rounded-xl bg-[#5944d8] px-5 py-2.5 text-sm font-bold text-white transition hover:bg-[#4936c2]">Connect Gmail</a>
+        {calendar && <button type="button" onClick={onOpenCalendar} className="rounded-xl px-4 py-2.5 text-sm font-bold text-mail-accent hover:bg-mail-accent-tint">Open Calendar</button>}
+      </div>
+    </div>
+  );
 }
 
 function startOfToday() {
@@ -202,6 +218,12 @@ export function MailClient({ initialConnected, initialTheme, loginError }: {
   const [composeCloseRequest, setComposeCloseRequest] = useState(0);
   const [notice, setNotice] = useState("");
   const [profile, setProfile] = useState<UserProfile>({ name: "", email: "" });
+  // What the user let MailFlow use; null until the profile says. Without Gmail only the
+  // Calendar tab works, and every mail screen offers to connect Gmail instead.
+  const [access, setAccess] = useState<GoogleAccess | null>(null);
+  const gmailOff = access?.gmail === false;
+  const gmailOffRef = useRef(false);
+  useEffect(() => { gmailOffRef.current = gmailOff; }, [gmailOff]);
   const [allPageTokens, setAllPageTokens] = useState([""]);
   const [allPageIndex, setAllPageIndex] = useState(0);
   const [nextPageToken, setNextPageToken] = useState<string | null>(null);
@@ -253,7 +275,7 @@ export function MailClient({ initialConnected, initialTheme, loginError }: {
   }, []);
 
   const loadMessages = useCallback(async (targetView: View, showLoading = false, pageToken = "") => {
-    if (targetView === "calendar") return;
+    if (targetView === "calendar" || gmailOffRef.current) return;
     requestRef.current?.abort();
     const controller = new AbortController();
     requestRef.current = controller;
@@ -346,11 +368,17 @@ export function MailClient({ initialConnected, initialTheme, loginError }: {
       if (!response.ok) return;
       const data = (await response.json()) as ProfileResponse;
       setProfile({ name: data.name ?? "", email: data.email ?? "", picture: data.picture ?? "" });
+      const granted = data.access ?? { gmail: true, calendar: true };
+      setAccess(granted);
+      if (!granted.gmail) { requestRef.current?.abort(); setLoading(false); setError(null); setMessages([]); }
 
-      if (data.requiresProfileAuthorization || data.requiresMailboxAuthorization) {
+      // A missing Gmail or Calendar is the user's choice and stays off until they reconnect it;
+      // only a session that predates the profile scope is sent back to Google, once.
+      if (data.requiresProfileAuthorization) {
         if (!window.sessionStorage.getItem(GOOGLE_REAUTH_ATTEMPT_KEY)) {
           window.sessionStorage.setItem(GOOGLE_REAUTH_ATTEMPT_KEY, "true");
-          window.location.assign(new URL("/api/google/connect", window.location.origin));
+          const services = (["gmail", "calendar"] as const).filter((service) => granted[service]).join(",");
+          window.location.assign(new URL(`/api/google/connect?services=${services}`, window.location.origin));
         }
       } else {
         window.sessionStorage.removeItem(GOOGLE_REAUTH_ATTEMPT_KEY);
@@ -378,7 +406,7 @@ export function MailClient({ initialConnected, initialTheme, loginError }: {
   useEffect(() => () => requestRef.current?.abort(), []);
 
   useEffect(() => {
-    if (!connected || view === "calendar") return;
+    if (!connected || gmailOff || view === "calendar") return;
     const pageToken = view === "briefing" ? "" : allPageTokens[allPageIndex];
     let stopped = false;
     let checking = false;
@@ -408,7 +436,7 @@ export function MailClient({ initialConnected, initialTheme, loginError }: {
     const refreshWhenVisible = () => { if (document.visibilityState === "visible") void syncCurrentMailbox(); };
     document.addEventListener("visibilitychange", refreshWhenVisible);
     return () => { stopped = true; window.clearInterval(interval); document.removeEventListener("visibilitychange", refreshWhenVisible); };
-  }, [allPageIndex, allPageTokens, connected, loadMessages, view]);
+  }, [allPageIndex, allPageTokens, connected, gmailOff, loadMessages, view]);
 
   const fullDate = new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric" }).format(new Date());
   // ----- Browser history -----
@@ -841,7 +869,10 @@ export function MailClient({ initialConnected, initialTheme, loginError }: {
 
   const openCompose = () => setCompose((current) => current ?? { key: Date.now(), initial: null });
   // The dock's Compose button opens the window, and closes it again (saving the draft, like its X).
-  const toggleCompose = () => { if (compose) setComposeCloseRequest((count) => count + 1); else openCompose(); };
+  const toggleCompose = () => {
+    if (gmailOff) { changeView("briefing"); return; } // Nothing can be sent without Gmail: show why.
+    if (compose) setComposeCloseRequest((count) => count + 1); else openCompose();
+  };
   const pageTitle = selectedMail ? "Email details" : view === "briefing" ? `${greeting()}${profile.name ? `, ${profile.name}` : ""}` : viewTitles[view];
   // Only the Daily Briefing has a line under its title: today's date and mail count (information,
   // not a description). Other pages show the title alone, in a header that is shorter by that line.
@@ -889,13 +920,13 @@ export function MailClient({ initialConnected, initialTheme, loginError }: {
               {pageDescription && <p className="mt-[5px] text-sm text-mail-muted max-sm:hidden">{pageDescription}</p>}
             </div>
           </div>
-          <AccountMenu profile={profile} theme={theme} onThemeChange={changeTheme} />
+          <AccountMenu profile={profile} access={access} theme={theme} onThemeChange={changeTheme} />
         </div>
       </header>
 
       {/* Bottom padding keeps the last row clear of the dock (phones: the tab bar and the compose button). */}
       <div className="px-[clamp(14px,5vw,80px)] pb-24 pt-[26px] max-sm:pb-[calc(150px+env(safe-area-inset-bottom))] max-sm:pt-4 sm:pb-[120px]">
-        {selectedMail ? (
+        {gmailOff && view !== "calendar" ? <GmailOff calendar={access?.calendar ?? false} onOpenCalendar={() => changeView("calendar")} /> : selectedMail ? (
           <MailDetail
             key={selectedMail.id}
             message={selectedMail}

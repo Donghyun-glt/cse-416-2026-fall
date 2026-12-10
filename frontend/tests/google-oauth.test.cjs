@@ -8,15 +8,30 @@ const vm = require("node:vm");
 const ts = require("typescript");
 const { NextRequest } = require("next/server");
 
+// The real scope helpers from lib/google.ts (googleapis stubbed out), so the routes see the
+// same Gmail/Calendar scope rules in tests as in production.
+function googleHelpers() {
+  const source = readFileSync(resolve(__dirname, "../src/lib/google.ts"), "utf8");
+  const exports = {};
+  vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText,
+    { exports, process: { env: {} }, require: (name) => name === "googleapis" ? { google: {} } : require(name) });
+  return exports;
+}
+
 // Run the real route handlers with a fake Google service. No credentials or
 // network calls are needed, and tokens never leave the test process.
 function handler(route, configured = true, options = {}) {
   const sessions = new Map();
+  const revoked = [];
   let authorization;
   const client = {
     generateAuthUrl(options) {
       authorization = options;
       return "https://accounts.google.com/o/oauth2/v2/auth";
+    },
+    async revokeToken(token) {
+      if (options.revoke) return options.revoke(token);
+      revoked.push(token);
     },
     async getToken(code) {
       assert.equal(code, "valid-code");
@@ -36,18 +51,14 @@ function handler(route, configured = true, options = {}) {
       DATABASE_URL: "postgresql://example.test/db", SESSION_SECRET: "test-secret",
     } : {} },
     require(name) {
-      if (name === "@/lib/google") return {
-        createGoogleOAuthClient: () => client,
-        GMAIL_MODIFY_SCOPE: "https://www.googleapis.com/auth/gmail.modify",
-        CALENDAR_EVENTS_SCOPE: "https://www.googleapis.com/auth/calendar.events",
-        GOOGLE_PROFILE_SCOPES: ["openid", "email", "profile"],
-      };
+      if (name === "@/lib/google") return { ...googleHelpers(), createGoogleOAuthClient: () => client };
       if (name === "@/lib/gmail-session") return {
         createGmailSession: async (tokens) => {
           const sealed = `sealed-${sessions.size}`;
           sessions.set(sealed, tokens);
           return sealed;
         },
+        getGmailSession: async (sessionId) => sessions.get(sessionId),
         deleteGmailSession: async (sessionId) => {
           if (options.failDelete) throw new Error("Database unavailable");
           sessions.delete(sessionId);
@@ -56,7 +67,7 @@ function handler(route, configured = true, options = {}) {
       return require(name);
     },
   });
-  return { GET: exports.GET, POST: exports.POST, sessions, authorization: () => authorization };
+  return { GET: exports.GET, POST: exports.POST, sessions, revoked, authorization: () => authorization };
 }
 
 function request(path, cookie = "", init = {}) {
@@ -212,4 +223,51 @@ test("a value sealed for a user's data cannot be opened as a session, and the re
   const vault = vaultModule("test-secret");
   assert.equal(openGmailTokens(vault.seal(1, "oauth_sessions.token_ciphertext", JSON.stringify({ refresh_token: "x" })), "cookie-a"), undefined);
   assert.equal(vault.open(1, "oauth_sessions.token_ciphertext", sealGmailTokens({ refresh_token: "x" }, "cookie-a")), null);
+});
+
+test("connect can ask for only some services, and keeps what was granted before", async () => {
+  const route = handler("connect");
+  await route.GET(request("/api/google/connect?services=calendar"));
+  const options = route.authorization();
+  assert.ok(options.scope.includes("https://www.googleapis.com/auth/calendar.events"));
+  assert.ok(!options.scope.includes("https://www.googleapis.com/auth/gmail.modify"));
+  assert.ok(options.scope.includes("email"));
+  assert.equal(options.include_granted_scopes, true);
+  await route.GET(request("/api/google/connect?services=nonsense,gmail"));
+  assert.ok(route.authorization().scope.includes("https://www.googleapis.com/auth/gmail.modify"));
+  assert.ok(!route.authorization().scope.includes("https://www.googleapis.com/auth/calendar.events"));
+});
+
+const disconnect = (route, keep, fetchSite = "same-origin") => route.POST(request("/api/google/disconnect", "gmail_session=current", {
+  method: "POST", headers: { "sec-fetch-site": fetchSite, "content-type": "application/json" }, body: JSON.stringify({ keep }),
+}));
+
+test("removing one service revokes the whole grant, signs out, and sends the user to consent for the rest", async () => {
+  const route = handler("disconnect");
+  route.sessions.set("current", { access_token: "a", refresh_token: "r" });
+  const response = await disconnect(route, ["calendar"]);
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).next, "/api/google/connect?services=calendar");
+  assert.deepEqual(route.revoked, ["r"]);
+  assert.equal(route.sessions.size, 0);
+  assert.equal(response.cookies.get("gmail_session").maxAge, 0);
+});
+
+test("disconnecting everything goes home; an already revoked grant is not an error", async () => {
+  const route = handler("disconnect", true, { revoke: async () => { throw Object.assign(new Error("invalid_token"), { response: { status: 400 } }); } });
+  route.sessions.set("current", { access_token: "a" });
+  const response = await disconnect(route, []);
+  assert.equal((await response.json()).next, "/");
+  assert.equal(route.sessions.size, 0);
+});
+
+test("if Google cannot be reached nothing is removed, and other sites cannot disconnect", async () => {
+  const route = handler("disconnect", true, { console: { error() {} }, revoke: async () => { throw new Error("ECONNRESET"); } });
+  route.sessions.set("current", { refresh_token: "r" });
+  const failed = await disconnect(route, ["gmail"]);
+  assert.equal(failed.status, 502);
+  assert.equal(failed.headers.get("set-cookie"), null);
+  assert.ok(route.sessions.has("current"));
+  assert.equal((await disconnect(route, [], "cross-site")).status, 403);
+  assert.ok(route.sessions.has("current"));
 });

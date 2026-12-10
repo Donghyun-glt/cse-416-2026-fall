@@ -8,6 +8,8 @@ import { BottomSheet } from "./bottom-sheet";
 import { useIsPhone } from "./use-is-phone";
 import { AboutYouForm } from "./about-you-form";
 import { SummaryAnswers } from "./summary-answers";
+import { GoogleAccessSettings } from "./google-access-settings";
+import type { GoogleAccess } from "@/lib/google";
 
 const icons = {
   chevronDown: <path d="m6 9 6 6 6-6" />,
@@ -63,8 +65,10 @@ function ThemePicker({ theme, onChange }: { theme: MailTheme; onChange: (theme: 
   );
 }
 
-export function AccountMenu({ profile, theme, onThemeChange }: {
+export function AccountMenu({ profile, access, theme, onThemeChange }: {
   profile: { name: string; email: string; picture?: string };
+  /** What MailFlow may use; null while it is still being asked. */
+  access: GoogleAccess | null;
   theme: MailTheme;
   onThemeChange: (theme: MailTheme) => void;
 }) {
@@ -130,7 +134,14 @@ export function AccountMenu({ profile, theme, onThemeChange }: {
       <span className="min-w-0">
         <span className="block truncate text-sm font-bold">{displayName}</span>
         <span className="mt-0.5 block truncate text-xs text-mail-muted">{email}</span>
-        <span className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-mail-success-tint px-2 py-0.5 text-[10px] font-bold text-mail-success"><span className="size-1.5 rounded-full bg-[#2fbf86]" aria-hidden="true" />Gmail connected</span>
+        <span className="mt-1.5 flex flex-wrap gap-1">
+          {(["gmail", "calendar"] as const).map((service) => {
+            const on = access?.[service] ?? true;
+            return <span key={service} className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-bold ${on ? "bg-mail-success-tint text-mail-success" : "bg-mail-muted-surface text-mail-muted"}`}>
+              <span className={`size-1.5 rounded-full ${on ? "bg-[#2fbf86]" : "bg-mail-muted"}`} aria-hidden="true" />{service === "gmail" ? "Gmail" : "Calendar"} {on ? "connected" : "off"}
+            </span>;
+          })}
+        </span>
       </span>
     </div>
     <button type="button" onClick={() => { setSettingsOpen(true); settings.current?.showModal(); setOpen(false); }}
@@ -162,7 +173,7 @@ export function AccountMenu({ profile, theme, onThemeChange }: {
         <button ref={trigger} type="button" aria-label={`Account options for ${profile.email || displayName}`} aria-expanded={open} aria-controls={open ? menuId : undefined}
           onClick={() => setOpen(!open)}
           className="group flex items-center gap-3 rounded-full border border-mail-line/60 bg-mail-surface/50 p-1.5 text-left backdrop-blur transition duration-200 hover:border-mail-accent-line/70 hover:bg-mail-accent-tint/60 md:gap-3.5 md:pr-2.5 aria-expanded:border-mail-accent-line/70 aria-expanded:bg-mail-accent-tint/60 motion-reduce:transition-none">
-          <ProfileAvatar label={avatar} picture={profile.picture} className="size-11 text-sm max-sm:size-9 max-sm:text-xs" connected />
+          <ProfileAvatar label={avatar} picture={profile.picture} className="size-11 text-sm max-sm:size-9 max-sm:text-xs" connected={access?.gmail ?? true} />
           <span className="hidden min-w-0 max-w-[220px] md:block">
             <span className="block truncate text-sm font-bold leading-tight">{displayName}</span>
             <span className="mt-1 block truncate text-xs leading-tight text-mail-muted">{email}</span>
@@ -198,6 +209,7 @@ export function AccountMenu({ profile, theme, onThemeChange }: {
           <div className="min-w-0"><p className="break-words text-sm font-bold">{displayName}</p><p className="mt-1 break-all text-xs text-mail-muted">{email}</p></div>
         </div>
         <ThemePicker theme={theme} onChange={onThemeChange} />
+        <GoogleAccessSettings access={access} />
         {/* Mounted while Settings is open, so it always shows what is stored now. */}
         {settingsOpen && <><AboutYouForm key={aboutVersion} /><SummaryAnswers onDeletedAll={() => setAboutVersion((version) => version + 1)} /></>}
       </dialog>

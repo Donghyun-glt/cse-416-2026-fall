@@ -11,7 +11,7 @@ import { deviceDay, summarySection } from "@/lib/summary-sections";
 
 const errorMessages: Record<string, string> = {
   calendar_api_disabled: "Enable the Google Calendar API in your Google Cloud project.",
-  calendar_authorization_required: "Reconnect Google to grant calendar access.",
+  calendar_authorization_required: "Calendar access is off.",
   calendar_rate_limited: "Google Calendar is busy. Try again shortly.",
   not_configured: "Calendar analysis is not configured on this server.",
   rate_limited: "AI is busy. Try again shortly.",
@@ -130,7 +130,7 @@ function Candidate({ candidate, candidateKey, messageId, initial }: { candidate:
       <label className="flex items-center gap-2 text-xs"><input type="checkbox" required checked={checked} onChange={(e) => setChecked(e.target.checked)} />I checked these details.</label>
       <div className="flex gap-3"><button disabled={!checked || saving} className={primaryButton}>{saving ? "Saving…" : "Add to Calendar"}</button><button type="button" disabled={saving} onClick={() => setEditing(false)} className="px-2 py-2 text-mail-secondary">Cancel</button></div>
     </form>}
-    {error && <p role="alert" className="mt-3 text-xs text-mail-danger">{error} {error === errorMessages.calendar_authorization_required && <a href="/api/google/connect" className="underline">Reconnect Google</a>}</p>}
+    {error && <p role="alert" className="mt-3 text-xs text-mail-danger">{error} {error === errorMessages.calendar_authorization_required && <a href="/api/google/connect?services=calendar" className="underline">Connect Google Calendar</a>}</p>}
   </article>;
 }
 

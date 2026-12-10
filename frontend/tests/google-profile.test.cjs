@@ -7,8 +7,18 @@ const vm = require("node:vm");
 const ts = require("typescript");
 const nextServer = require("next/server");
 
+// The real scope helpers from lib/google.ts (googleapis stubbed out), so the routes see the
+// same Gmail/Calendar scope rules in tests as in production.
+function googleHelpers() {
+  const source = readFileSync(resolve(__dirname, "../src/lib/google.ts"), "utf8");
+  const exports = {};
+  vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText,
+    { exports, process: { env: {} }, require: (name) => name === "googleapis" ? { google: {} } : require(name) });
+  return exports;
+}
+
 // userinfo: what Google's userinfo endpoint answers, or an Error with a status to throw.
-function loadRoute(userinfo) {
+function loadRoute(userinfo, scope = "https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/calendar.events openid email profile") {
   const route = {};
   const source = readFileSync(resolve(__dirname, "../src/app/api/google/profile/route.ts"), "utf8");
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText, {
@@ -19,8 +29,8 @@ function loadRoute(userinfo) {
         gmail: () => ({ users: { getProfile: async () => ({ data: { emailAddress: "alex@example.com" } }) } }),
         oauth2: () => ({ userinfo: { get: async () => { if (userinfo instanceof Error) throw userinfo; return { data: userinfo }; } } }),
       } };
-      if (name === "@/lib/google") return { createGoogleOAuthClient: () => ({ setCredentials() {} }), GMAIL_MODIFY_SCOPE: "gmail.modify" };
-      if (name === "@/lib/gmail-session") return { getGmailSession: async () => ({ access_token: "t", scope: "gmail.modify openid email profile" }), attachGmailSessionToUser: async () => {} };
+      if (name === "@/lib/google") return { ...googleHelpers(), createGoogleOAuthClient: () => ({ setCredentials() {} }) };
+      if (name === "@/lib/gmail-session") return { getGmailSession: async () => ({ access_token: "t", scope }), attachGmailSessionToUser: async () => {} };
       if (name === "@/lib/mailflow-db") return { upsertUser: async () => 1 };
       throw new Error(`Unexpected import: ${name}`);
     },
@@ -46,4 +56,13 @@ test("a session without the profile permission still works, with no photo", asyn
   assert.equal(profile.name, "alex");
   assert.equal(profile.picture, "");
   assert.equal(profile.requiresProfileAuthorization, true);
+});
+
+test("the profile says which services are on, and works without Gmail", async () => {
+  const both = await loadRoute({ name: "Alex", email: "alex@example.com" })();
+  assert.deepEqual(both.access, { gmail: true, calendar: true });
+  const calendarOnly = await loadRoute({ name: "Alex", email: "alex@example.com" }, "https://www.googleapis.com/auth/calendar.events openid email profile")();
+  assert.equal(calendarOnly.connected, true);
+  assert.equal(calendarOnly.email, "alex@example.com");
+  assert.deepEqual(calendarOnly.access, { gmail: false, calendar: true });
 });
