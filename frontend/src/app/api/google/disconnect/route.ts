@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
-import { createGoogleOAuthClient, parseGoogleServices } from "@/lib/google";
-import { deleteGmailSession, getGmailSession } from "@/lib/gmail-session";
+import { createGoogleOAuthClient, GOOGLE_SERVICES } from "@/lib/google";
+import { deleteGmailSession, getGmailSessionWithUser } from "@/lib/gmail-session";
+import { deleteRefreshToken } from "@/lib/google-grant";
 
 function errorStatus(error: unknown) {
   if (!error || typeof error !== "object") return undefined;
@@ -10,14 +11,13 @@ function errorStatus(error: unknown) {
 }
 
 /**
- * POST /api/google/disconnect  { keep?: ["gmail" | "calendar"] }
- * Takes back what the user granted MailFlow, at Google itself, and signs them out here.
- *
- * Google cannot revoke one scope of a grant: revoking ends all of MailFlow's access. So
- * removing only Gmail or only Calendar is revoke-everything, then sign in again for what
- * the user keeps: `next` is the consent screen for exactly those services, or "/" when
- * nothing is kept. Answers 502 when Google could not be reached, and then keeps the
- * session, so the user is never told access was removed when it was not.
+ * POST /api/google/disconnect
+ * Settings → "Change Google access": starts the user's Google access over. MailFlow's grant
+ * is revoked at Google (all of it: Google cannot take back one scope), the refresh token kept
+ * for sign-in is deleted, and this session ends. `next` is Google's consent page asking for
+ * Gmail and Calendar afresh, where the user ticks the ones they want. Answers 502 when Google
+ * could not be reached, and then changes nothing, so the user is never told access was
+ * removed when it was not.
  */
 export async function POST(request: NextRequest) {
   const fetchSite = request.headers.get("sec-fetch-site");
@@ -25,12 +25,11 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "invalid_disconnect_origin" }, { status: 403 });
   }
 
-  const body = await request.json().catch(() => ({})) as { keep?: unknown };
-  const keep = parseGoogleServices(body.keep);
   const sessionId = request.cookies.get("gmail_session")?.value;
 
   try {
-    const tokens = sessionId ? await getGmailSession(sessionId) : undefined;
+    const found = sessionId ? await getGmailSessionWithUser(sessionId) : undefined;
+    const tokens = found?.tokens;
     // The refresh token stands for the whole grant; revoking it also ends its access tokens.
     const token = tokens?.refresh_token ?? tokens?.access_token;
     if (token) {
@@ -42,13 +41,14 @@ export async function POST(request: NextRequest) {
         if (errorStatus(error) !== 400) throw error;
       }
     }
+    if (found?.userId) await deleteRefreshToken(found.userId);
     if (sessionId) await deleteGmailSession(sessionId);
   } catch (error) {
     console.error("Could not revoke Google access", error instanceof Error ? error.message : String(error));
     return NextResponse.json({ error: "revoke_failed" }, { status: 502 });
   }
 
-  const next = keep.length ? `/api/google/connect?services=${keep.join(",")}` : "/";
+  const next = `/api/google/connect?services=${GOOGLE_SERVICES.join(",")}`;
   const response = NextResponse.json({ next }, { headers: { "Cache-Control": "no-store" } });
   for (const name of ["gmail_session", "gmail_oauth_state"]) {
     response.cookies.set(name, "", {

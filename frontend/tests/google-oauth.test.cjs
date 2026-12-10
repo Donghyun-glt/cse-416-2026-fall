@@ -24,7 +24,16 @@ function handler(route, configured = true, options = {}) {
   const sessions = new Map();
   const revoked = [];
   let authorization;
+  const kept = options.kept ?? new Map(); // user id -> refresh token (google_grants)
   const client = {
+    setCredentials() {},
+    async getAccessToken() {
+      if (options.keptValid === false) throw new Error("invalid_grant");
+      return { token: "from-kept" };
+    },
+    async verifyIdToken({ idToken }) {
+      return { getPayload: () => ({ email: idToken }) };
+    },
     generateAuthUrl(options) {
       authorization = options;
       return "https://accounts.google.com/o/oauth2/v2/auth";
@@ -35,7 +44,12 @@ function handler(route, configured = true, options = {}) {
     },
     async getToken(code) {
       assert.equal(code, "valid-code");
-      return { tokens: { access_token: "fake-access", refresh_token: "fake-refresh", ...(options.tokenScope ? { scope: options.tokenScope } : {}) } };
+      return { tokens: {
+        access_token: "fake-access",
+        ...(options.noRefresh ? {} : { refresh_token: "fake-refresh" }),
+        ...(options.tokenScope ? { scope: options.tokenScope } : {}),
+        ...(options.email ? { id_token: options.email } : {}),
+      } };
     },
   };
   const source = readFileSync(resolve(__dirname, `../src/app/api/google/${route}/route.ts`), "utf8");
@@ -59,31 +73,40 @@ function handler(route, configured = true, options = {}) {
           return sealed;
         },
         getGmailSession: async (sessionId) => sessions.get(sessionId),
+        getGmailSessionWithUser: async (sessionId) => sessions.has(sessionId) ? { tokens: sessions.get(sessionId), userId: 7 } : undefined,
+        attachGmailSessionToUser: async () => {},
         deleteGmailSession: async (sessionId) => {
           if (options.failDelete) throw new Error("Database unavailable");
           sessions.delete(sessionId);
         },
       };
+      if (name === "@/lib/mailflow-db") return { upsertUser: async () => 7 };
+      if (name === "@/lib/google-grant") return {
+        saveRefreshToken: async (userId, token) => { kept.set(userId, token); },
+        loadRefreshToken: async (userId) => kept.get(userId) ?? null,
+        deleteRefreshToken: async (userId) => { kept.delete(userId); },
+      };
       return require(name);
     },
   });
-  return { GET: exports.GET, POST: exports.POST, sessions, revoked, authorization: () => authorization };
+  return { GET: exports.GET, POST: exports.POST, sessions, revoked, kept, authorization: () => authorization };
 }
 
 function request(path, cookie = "", init = {}) {
   return new NextRequest(`https://mailflow.test${path}`, { ...init, headers: { cookie, ...init.headers } });
 }
 
-test("login requests account selection, Gmail consent, and offline access", async () => {
+test("plain sign-in shows only the account chooser and brings back earlier choices", async () => {
   const route = handler("connect");
   const response = await route.GET(request("/api/google/connect"));
   assert.equal(response.status, 307);
   assert.equal(response.headers.get("location"), "https://accounts.google.com/o/oauth2/v2/auth");
   const options = route.authorization();
-  assert.equal(options.prompt, "select_account consent");
+  assert.equal(options.prompt, "select_account");
   assert.equal(options.access_type, "offline");
-  assert.ok(options.scope.includes("https://www.googleapis.com/auth/gmail.modify"));
-  assert.ok(options.scope.includes("https://www.googleapis.com/auth/calendar.events"));
+  assert.equal(options.include_granted_scopes, true);
+  assert.equal(options.scope.join(" "), "openid email profile");
+  assert.equal(response.cookies.get("gmail_oauth_services").value, "");
   assert.equal(response.cookies.get("gmail_oauth_state").value, options.state);
   assert.match(response.headers.get("set-cookie"), /HttpOnly/);
   assert.match(response.headers.get("set-cookie"), /Secure/);
@@ -238,38 +261,69 @@ test("connect can ask for only some services, and keeps what was granted before"
   assert.ok(!route.authorization().scope.includes("https://www.googleapis.com/auth/calendar.events"));
 });
 
-const disconnect = (route, keep, fetchSite = "same-origin") => route.POST(request("/api/google/disconnect", "gmail_session=current", {
-  method: "POST", headers: { "sec-fetch-site": fetchSite, "content-type": "application/json" }, body: JSON.stringify({ keep }),
+const disconnect = (route, fetchSite = "same-origin") => route.POST(request("/api/google/disconnect", "gmail_session=current", {
+  method: "POST", headers: { "sec-fetch-site": fetchSite },
 }));
 
-test("removing one service revokes the whole grant, signs out, and sends the user to consent for the rest", async () => {
-  const route = handler("disconnect");
+test("Change Google access revokes everything, forgets the kept token, and asks for both services afresh", async () => {
+  const route = handler("disconnect", true, { kept: new Map([[7, "r"]]) });
   route.sessions.set("current", { access_token: "a", refresh_token: "r" });
-  const response = await disconnect(route, ["calendar"]);
+  const response = await disconnect(route);
   assert.equal(response.status, 200);
-  assert.equal((await response.json()).next, "/api/google/connect?services=calendar");
+  assert.equal((await response.json()).next, "/api/google/connect?services=gmail,calendar");
   assert.deepEqual(route.revoked, ["r"]);
   assert.equal(route.sessions.size, 0);
+  assert.equal(route.kept.size, 0);
   assert.equal(response.cookies.get("gmail_session").maxAge, 0);
 });
 
-test("disconnecting everything goes home; an already revoked grant is not an error", async () => {
+test("an already revoked grant is not an error", async () => {
   const route = handler("disconnect", true, { revoke: async () => { throw Object.assign(new Error("invalid_token"), { response: { status: 400 } }); } });
   route.sessions.set("current", { access_token: "a" });
-  const response = await disconnect(route, []);
-  assert.equal((await response.json()).next, "/");
+  assert.equal((await disconnect(route)).status, 200);
   assert.equal(route.sessions.size, 0);
 });
 
-test("if Google cannot be reached nothing is removed, and other sites cannot disconnect", async () => {
-  const route = handler("disconnect", true, { console: { error() {} }, revoke: async () => { throw new Error("ECONNRESET"); } });
+test("if Google cannot be reached nothing changes, and other sites cannot reset access", async () => {
+  const route = handler("disconnect", true, { kept: new Map([[7, "r"]]), console: { error() {} }, revoke: async () => { throw new Error("ECONNRESET"); } });
   route.sessions.set("current", { refresh_token: "r" });
-  const failed = await disconnect(route, ["gmail"]);
+  const failed = await disconnect(route);
   assert.equal(failed.status, 502);
   assert.equal(failed.headers.get("set-cookie"), null);
   assert.ok(route.sessions.has("current"));
-  assert.equal((await disconnect(route, [], "cross-site")).status, 403);
-  assert.ok(route.sessions.has("current"));
+  assert.ok(route.kept.has(7));
+  assert.equal((await disconnect(route, "cross-site")).status, 403);
+});
+
+const callback = (route, services) => route.GET(request("/api/google/callback?state=expected&code=valid-code",
+  `gmail_oauth_state=expected${services === undefined ? "" : `; gmail_oauth_services=${services}`}`));
+const BOTH = "https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/calendar.events openid email profile";
+
+test("a new user's plain sign-in goes on to choose Gmail and Calendar", async () => {
+  const route = handler("callback", true, { email: "alex@example.com", noRefresh: true, tokenScope: "openid email profile" });
+  const response = await callback(route);
+  assert.equal(response.headers.get("location"), "https://mailflow.test/api/google/connect?services=gmail%2Ccalendar&hint=alex%40example.com");
+  assert.equal(route.sessions.size, 0);
+});
+
+test("after sign-out, a plain sign-in reuses the kept token and skips the consent page", async () => {
+  const route = handler("callback", true, { email: "alex@example.com", noRefresh: true, tokenScope: BOTH, kept: new Map([[7, "kept-refresh"]]) });
+  const response = await callback(route);
+  assert.equal(response.headers.get("location"), "https://mailflow.test/");
+  assert.equal([...route.sessions.values()][0].refresh_token, "kept-refresh");
+});
+
+test("a kept token that no longer works sends the user to consent for what they had", async () => {
+  const route = handler("callback", true, { email: "alex@example.com", noRefresh: true, keptValid: false, tokenScope: "https://www.googleapis.com/auth/calendar.events openid", kept: new Map([[7, "dead"]]) });
+  const response = await callback(route);
+  assert.equal(response.headers.get("location"), "https://mailflow.test/api/google/connect?services=calendar&hint=alex%40example.com");
+  assert.equal(route.kept.size, 0);
+});
+
+test("the consent page's refresh token is kept for the next sign-in", async () => {
+  const route = handler("callback", true, { email: "alex@example.com", tokenScope: BOTH });
+  await callback(route, "gmail,calendar");
+  assert.equal(route.kept.get(7), "fake-refresh");
 });
 
 test("a service left unticked on Google's page is reported after sign-in", async () => {
@@ -278,7 +332,7 @@ test("a service left unticked on Google's page is reported after sign-in", async
   assert.equal(asked.cookies.get("gmail_oauth_services").value, "gmail,calendar");
 
   const route = handler("callback", true, { tokenScope: "https://www.googleapis.com/auth/calendar.events openid email profile" });
-  const response = await route.GET(request("/api/google/callback?state=expected&code=valid-code", "gmail_oauth_state=expected; gmail_oauth_services=gmail,calendar"));
+  const response = await callback(route, "gmail,calendar");
   assert.equal(response.headers.get("location"), "https://mailflow.test/?missed=gmail");
   assert.equal(route.sessions.size, 1); // still signed in with what was granted
   assert.equal(response.cookies.get("gmail_oauth_services").value, "");
