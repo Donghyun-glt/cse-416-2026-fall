@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
-import { AI_PROVIDERS, AI_PROVIDER_INFO, type AiConnection, type AiProvider } from "@/lib/ai-provider";
+import { AI_PROVIDERS, AI_PROVIDER_INFO, modelName, type AiConnection, type AiProvider, type AiSettings } from "@/lib/ai-provider";
 
 // Each service in its own colours: Claude's coral, ChatGPT's black.
 const BUTTON: Record<AiProvider, string> = {
@@ -32,6 +32,7 @@ const errorText = (provider: AiProvider, code: string) => {
  */
 export function AiProviderSettings() {
   const [connection, setConnection] = useState<AiConnection | undefined>(undefined); // undefined = loading
+  const [model, setModel] = useState(""); // The model MailFlow's AI runs on now, as the server reports it.
   const [loadFailed, setLoadFailed] = useState(false);
   const [editing, setEditing] = useState<AiProvider | null>(null);
   const [apiKey, setApiKey] = useState("");
@@ -43,9 +44,9 @@ export function AiProviderSettings() {
     const controller = new AbortController();
     fetch("/api/profile/ai-provider", { cache: "no-store", signal: controller.signal })
       .then(async (response) => {
-        const data = await response.json().catch(() => null) as { connection?: AiConnection } | null;
+        const data = await response.json().catch(() => null) as Partial<AiSettings> | null;
         if (!response.ok || !data || !("connection" in data)) throw new Error("load_failed");
-        setConnection(data.connection ?? null);
+        setConnection(data.connection ?? null); setModel(data.model ?? "");
       })
       .catch(() => { if (!controller.signal.aborted) setLoadFailed(true); });
     return () => controller.abort();
@@ -58,10 +59,10 @@ export function AiProviderSettings() {
     setBusy(true); setMessage(null);
     try {
       const response = await fetch("/api/profile/ai-provider", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ provider: editing, apiKey }) });
-      const data = await response.json().catch(() => null) as { connection?: AiConnection; error?: string } | null;
+      const data = await response.json().catch(() => null) as (Partial<AiSettings> & { error?: string }) | null;
       if (!response.ok || !data?.connection) throw new Error(data?.error ?? "save_failed");
-      setConnection(data.connection); setEditing(null); setApiKey("");
-      setMessage({ kind: "ok", text: `Connected. MailFlow’s AI now runs on ${AI_PROVIDER_INFO[data.connection.provider].product}.` });
+      setConnection(data.connection); setModel(data.model ?? ""); setEditing(null); setApiKey("");
+      setMessage({ kind: "ok", text: `Connected. MailFlow’s AI now runs on ${data.model ? modelName(data.model) : AI_PROVIDER_INFO[data.connection.provider].product}.` });
     } catch (cause) { setMessage({ kind: "error", text: errorText(editing, cause instanceof Error ? cause.message : "") }); }
     finally { setBusy(false); }
   }
@@ -71,7 +72,8 @@ export function AiProviderSettings() {
     try {
       const response = await fetch("/api/profile/ai-provider", { method: "DELETE" });
       if (!response.ok) throw new Error("disconnect_failed");
-      setConnection(null);
+      const data = await response.json().catch(() => null) as Partial<AiSettings> | null;
+      setConnection(null); setModel(data?.model ?? "");
       setMessage({ kind: "ok", text: "Disconnected. MailFlow uses its built-in AI again." });
     } catch { setMessage({ kind: "error", text: "Couldn’t disconnect. Please try again." }); }
     finally { setBusy(false); }
@@ -89,6 +91,9 @@ export function AiProviderSettings() {
         <div className="min-w-0">
           <p className="text-sm font-semibold">{connection === undefined ? (loadFailed ? "Couldn’t load" : "Loading…") : connected ? connected.product : "Built-in AI"}</p>
           <p className="mt-0.5 text-xs text-mail-muted">{connection && connected ? `${connected.company} API key ending in ${connection.keyHint}` : "Used when no service is connected"}</p>
+          {model && <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-mail-muted-surface px-2 py-0.5 text-[11px] font-semibold text-mail-secondary" title={model}>
+            <span className="h-1.5 w-1.5 rounded-full bg-mail-success" aria-hidden="true" />Model: {modelName(model)}
+          </p>}
         </div>
         {connection && <button type="button" onClick={() => void disconnect()} disabled={busy} className="shrink-0 rounded-lg border border-mail-line px-3 py-1.5 text-xs font-semibold transition-colors hover:bg-mail-muted-surface disabled:opacity-50">Disconnect</button>}
       </div>

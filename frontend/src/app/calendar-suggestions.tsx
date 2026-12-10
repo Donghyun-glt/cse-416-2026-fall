@@ -16,6 +16,7 @@ const errorMessages: Record<string, string> = {
   not_configured: "Calendar analysis is not configured on this server.",
   rate_limited: "AI is busy. Try again shortly.",
   user_limit: "You’ve reached MailFlow’s AI limit for now. Try again in a few minutes.",
+  provider_account: "Your connected AI service refused the request. Check the API key or its credit in Settings.",
   request_failed: "AI is temporarily unavailable. Try again shortly.",
   empty_response: "AI is temporarily unavailable. Try again shortly.",
 };

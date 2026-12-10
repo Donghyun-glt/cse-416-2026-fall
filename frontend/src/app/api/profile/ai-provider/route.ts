@@ -3,13 +3,14 @@ import { google } from "googleapis";
 import { createGoogleOAuthClient } from "@/lib/google";
 import { attachGmailSessionToUser, getGmailSessionWithUser } from "@/lib/gmail-session";
 import { deleteAiProvider, getAiProvider, saveAiProvider, upsertUser } from "@/lib/mailflow-db";
-import { cleanApiKey, isAiProvider, type AiConnection } from "@/lib/ai-provider";
-import { verifyApiKey } from "@/lib/llm";
+import { cleanApiKey, isAiProvider, type AiConnection, type AiSettings } from "@/lib/ai-provider";
+import { aiModel, verifyApiKey } from "@/lib/llm";
 import { takeAiAllowance } from "@/lib/ai-limit";
 
 /**
  * /api/profile/ai-provider: the AI service the user connected in Settings.
- *   GET    -> { connection: { provider, keyHint, updatedAt } | null }   (null = MailFlow's built-in AI)
+ *   GET    -> { connection: { provider, keyHint, updatedAt } | null, model }   (null = MailFlow's built-in AI;
+ *             model = the model ID the user's AI requests run on now)
  *   PUT    body: { provider: "anthropic" | "openai", apiKey: string } -> { connection }
  *          The key is checked with the provider first and stored encrypted; it is never sent back.
  *   DELETE -> { connection: null }
@@ -41,7 +42,8 @@ export async function GET(request: NextRequest) {
     if (!user) return signedOut();
     const stored = user.userId === null ? null : await getAiProvider(user.userId);
     const connection: AiConnection = stored ? { provider: stored.provider, keyHint: stored.keyHint, updatedAt: stored.updatedAt } : null;
-    return NextResponse.json({ connection }, noStore);
+    const settings: AiSettings = { connection, model: aiModel(stored ? { provider: stored.provider, apiKey: stored.apiKey } : null) };
+    return NextResponse.json(settings, noStore);
   } catch (error) { return failed("read", error); }
 }
 
@@ -60,8 +62,8 @@ export async function PUT(request: NextRequest) {
     if (check === "invalid") return NextResponse.json({ error: "key_rejected" }, { status: 400 });
     if (check === "unavailable") return NextResponse.json({ error: "provider_unavailable" }, { status: 503 });
     const updatedAt = await saveAiProvider(user.userId!, provider, apiKey);
-    const connection: AiConnection = { provider, keyHint: apiKey.slice(-4), updatedAt };
-    return NextResponse.json({ connection }, noStore);
+    const settings: AiSettings = { connection: { provider, keyHint: apiKey.slice(-4), updatedAt }, model: aiModel({ provider, apiKey }) };
+    return NextResponse.json(settings, noStore);
   } catch (error) { return failed("saved", error); }
 }
 
@@ -70,6 +72,7 @@ export async function DELETE(request: NextRequest) {
     const user = await currentUser(request, false);
     if (!user) return signedOut();
     if (user.userId !== null) await deleteAiProvider(user.userId);
-    return NextResponse.json({ connection: null }, noStore);
+    const settings: AiSettings = { connection: null, model: aiModel(null) };
+    return NextResponse.json(settings, noStore);
   } catch (error) { return failed("removed", error); }
 }

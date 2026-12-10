@@ -25,5 +25,20 @@ export function cleanApiKey(provider: AiProvider, value: unknown): string | null
   return key;
 }
 
+/** What Settings shows: the connected service (or null) and the model MailFlow's AI runs on now. */
+export type AiSettings = { connection: AiConnection; model: string };
+
+const MODEL_NAMES: Record<string, string> = {
+  "claude-haiku-5-5": "Claude Haiku 5.5", "claude-sonnet-5-5": "Claude Sonnet 5.5", "claude-opus-5-5": "Claude Opus 5.5",
+  "gpt-6.1-terra": "GPT-6.1 Terra", "gpt-6.2-astra": "GPT-6.2 Astra", "gpt-6-luna": "GPT-6 Luna",
+};
+/** A readable name for a model ID ("claude-sonnet-5-5" -> "Claude Sonnet 5.5"); unknown IDs are shown as they are. */
+export function modelName(id: string) {
+  if (MODEL_NAMES[id]) return MODEL_NAMES[id];
+  const gemini = id.match(/^gemini-(\d+(?:\.\d+)?)-(.+)$/);
+  if (gemini) return `Gemini ${gemini[1]} ${gemini[2].split("-").map((part) => part[0].toUpperCase() + part.slice(1)).join("-")}`;
+  return id;
+}
+
 /** The last four characters, shown as "…abcd" so the user can tell which key is in use. */
 export const keyHint = (key: string) => key.slice(-4);

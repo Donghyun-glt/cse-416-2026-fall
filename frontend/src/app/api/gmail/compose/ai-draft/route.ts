@@ -43,6 +43,7 @@ export async function POST(request: NextRequest) {
       if (error.code === "rate_limited") return NextResponse.json({ error: "ai_rate_limited" }, { status: 429, headers: { "Retry-After": "15" } });
       if (error.code === "not_configured") return NextResponse.json({ error: "ai_not_configured" }, { status: 503 });
       if (error.retryable) return NextResponse.json({ error: "ai_unavailable" }, { status: 503, headers: { "Retry-After": "5" } });
+      if (error.code === "provider_account") return NextResponse.json({ error: "ai_provider_account" }, { status: 502 });
       return NextResponse.json({ error: "ai_request_failed" }, { status: 502 });
     }
     console.error("Compose AI draft failed", error instanceof Error ? `${error.name}: ${error.message}` : String(error));

@@ -10,8 +10,9 @@ import { getAiProvider } from "./mailflow-db";
 
 export type AiChoice = { provider: AiProvider; apiKey: string } | null;
 
-const ANTHROPIC_MODEL = () => process.env.ANTHROPIC_MODEL?.trim() || "claude-opus-5-5";
-const OPENAI_MODEL = () => process.env.OPENAI_MODEL?.trim() || "gpt-6.2-astra";
+// Defaults sized for email work: fast enough for the analysis deadline, and modest cost on the user's own key.
+const ANTHROPIC_MODEL = () => process.env.ANTHROPIC_MODEL?.trim() || "claude-sonnet-5-5";
+const OPENAI_MODEL = () => process.env.OPENAI_MODEL?.trim() || "gpt-6.1-terra";
 const OPENAI_URL = "https://api.openai.com/v1";
 
 /** The service this user's AI requests go to: theirs if connected, else null (built-in models). Never throws. */
@@ -40,12 +41,15 @@ export async function generateText(choice: AiChoice, prompt: string, options: Ge
 // Reasoning models spend part of the output budget thinking, so they get more room than
 // the visible answer needs; 16k keeps a non-streaming request well inside HTTP timeouts.
 const outputBudget = (visible = 1024) => Math.min(16_000, Math.max(4_000, visible * 3));
-const keyRejected = (product: string) => new GeminiError(`Your ${product} API key was rejected. Check it in Settings, or disconnect it to use MailFlow's built-in AI.`, 401, "request_failed");
+const keyRejected = (product: string) => new GeminiError(`Your ${product} API key was rejected. Check it in Settings, or disconnect it to use MailFlow's built-in AI.`, 401, "provider_account");
+// The routes' per-attempt limits (attemptTimeoutMs) are tuned for Gemini's quick failures when it is
+// overloaded; a connected model that thinks before answering only gets the route's overall deadline.
+const PROVIDER_TIMEOUT_MS = 60_000;
 
 // ---------------------------------------------------------------- Claude
 
 async function generateWithClaude(apiKey: string, prompt: string, options: GenerateOptions, withSchema = true): Promise<string> {
-  const client = new Anthropic({ apiKey, maxRetries: 1, timeout: options.attemptTimeoutMs ?? 60_000 });
+  const client = new Anthropic({ apiKey, maxRetries: 1, timeout: PROVIDER_TIMEOUT_MS });
   const schema = withSchema ? options.responseJsonSchema : undefined;
   try {
     const response = await client.beta.messages.create({
@@ -54,7 +58,9 @@ async function generateWithClaude(apiKey: string, prompt: string, options: Gener
       // A request one model declines is run again on another (by category) inside the same call.
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
-      output_config: { effort: "medium", ...(schema ? { format: { type: "json_schema", schema } } : {}) },
+      // Structured work (analysis, compose) runs at low effort to finish inside the routes' deadlines;
+      // free-text reply drafts get medium.
+      output_config: { effort: options.responseJsonSchema ? "low" : "medium", ...(schema ? { format: { type: "json_schema", schema } } : {}) },
       messages: [{ role: "user", content: prompt }],
     }, { signal: options.signal });
     if (response.stop_reason === "refusal") throw new GeminiError("Claude declined this request.", 422, "empty_response");
@@ -67,6 +73,9 @@ async function generateWithClaude(apiKey: string, prompt: string, options: Gener
     if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) throw keyRejected("Claude");
     if (error instanceof Anthropic.RateLimitError) throw new GeminiError("Claude rate limit reached. Try again in a moment.", 429, "rate_limited");
     // A schema Claude's structured outputs cannot take: ask again with the format given in the prompt only.
+    if (error instanceof Anthropic.BadRequestError && /credit balance/i.test(error.message)) {
+      throw new GeminiError("Your Anthropic account has no API credit left. Add credit or disconnect Claude in Settings.", 400, "provider_account");
+    }
     if (error instanceof Anthropic.BadRequestError && schema) return generateWithClaude(apiKey, prompt, options, false);
     if (error instanceof Anthropic.APIConnectionError || (error instanceof Anthropic.APIError && (error.status ?? 0) >= 500)) {
       throw new GeminiError("Claude is temporarily unavailable.", 503, "request_failed", true);
@@ -81,7 +90,7 @@ type ChatResponse = { choices?: Array<{ message?: { content?: string | null; ref
 
 async function generateWithOpenAI(apiKey: string, prompt: string, options: GenerateOptions, withSchema = true): Promise<string> {
   const schema = withSchema ? options.responseJsonSchema : undefined;
-  const signals = [options.signal, AbortSignal.timeout(options.attemptTimeoutMs ?? 60_000)].filter((signal): signal is AbortSignal => Boolean(signal));
+  const signals = [options.signal, AbortSignal.timeout(PROVIDER_TIMEOUT_MS)].filter((signal): signal is AbortSignal => Boolean(signal));
   let response: Response;
   try {
     response = await fetch(`${OPENAI_URL}/chat/completions`, {
@@ -101,7 +110,7 @@ async function generateWithOpenAI(apiKey: string, prompt: string, options: Gener
   const data = await response.json().catch(() => ({})) as ChatResponse;
   if (response.status === 401 || response.status === 403) throw keyRejected("OpenAI");
   if (response.status === 429) {
-    if (data.error?.code === "insufficient_quota") throw new GeminiError("Your OpenAI account has no API credit left. Add credit or disconnect ChatGPT in Settings.", 429, "request_failed");
+    if (data.error?.code === "insufficient_quota") throw new GeminiError("Your OpenAI account has no API credit left. Add credit or disconnect ChatGPT in Settings.", 429, "provider_account");
     throw new GeminiError("ChatGPT rate limit reached. Try again in a moment.", 429, "rate_limited");
   }
   if (response.status === 400 && schema) return generateWithOpenAI(apiKey, prompt, options, false);

@@ -22,6 +22,7 @@ class GeminiError extends Error {
 }
 
 // A stand-in for the Anthropic SDK: records each request and answers from a queue.
+const seenOptions = [];
 function fakeAnthropic(replies) {
   const requests = [];
   class APIError extends Error { constructor(status) { super(`status ${status}`); this.status = status; } }
@@ -32,7 +33,7 @@ function fakeAnthropic(replies) {
   class APIConnectionError extends Error {}
   class APIUserAbortError extends Error {}
   class Anthropic {
-    constructor(options) { this.options = options; this.beta = { messages: { create: async (body) => { requests.push(body); const next = replies.shift(); if (next instanceof Error) throw next; return next; } } }; this.models = { list: async () => { const next = replies.shift(); if (next instanceof Error) throw next; return { data: [] }; } }; }
+    constructor(options) { this.options = options; seenOptions.push(options); this.beta = { messages: { create: async (body) => { requests.push(body); const next = replies.shift(); if (next instanceof Error) throw next; return next; } } }; this.models = { list: async () => { const next = replies.shift(); if (next instanceof Error) throw next; return { data: [] }; } }; }
   }
   Object.assign(Anthropic, { APIError, AuthenticationError, PermissionDeniedError, RateLimitError, BadRequestError, APIConnectionError, APIUserAbortError });
   return { Anthropic, requests };
@@ -83,23 +84,36 @@ test("Claude gets the JSON schema, the default refusal fallback and the user's k
   const text = await llm.generateText({ provider: "anthropic", apiKey: "sk-ant-key" }, "analyse", { maxOutputTokens: 6500, responseJsonSchema: SCHEMA });
   assert.equal(text, "{\"summary\":\"ok\"}");
   const [body] = claudeRequests;
-  assert.equal(body.model, "claude-opus-5-5");
+  assert.equal(body.model, "claude-sonnet-5-5");
   assert.equal(body.fallbacks, "default");
   assert.equal(JSON.stringify(body.betas), JSON.stringify(["server-side-fallback-2026-07-01"]));
   assert.equal(JSON.stringify(body.output_config.format), JSON.stringify({ type: "json_schema", schema: SCHEMA }));
   assert.equal(body.temperature, undefined, "sampling parameters are not sent to Claude");
-  assert.equal(llm.aiModel({ provider: "anthropic", apiKey: "k" }), "claude-opus-5-5");
+  assert.equal(body.output_config.effort, "low", "structured work runs at low effort to finish inside the routes' deadlines");
+  assert.equal(llm.aiModel({ provider: "anthropic", apiKey: "k" }), "claude-sonnet-5-5");
+  assert.equal(llm.aiModel({ provider: "openai", apiKey: "k" }), "gpt-6.1-terra");
 });
 
 test("a rejected Claude key, a rate limit and a refusal become the errors the routes already handle", async () => {
   const rejected = loadLlm({ claude: (Sdk) => [new Sdk.AuthenticationError()] });
-  await assert.rejects(() => rejected.llm.generateText({ provider: "anthropic", apiKey: "bad" }, "x"), (error) => error.code === "request_failed" && error.status === 401 && !error.retryable && /Settings/.test(error.message));
+  await assert.rejects(() => rejected.llm.generateText({ provider: "anthropic", apiKey: "bad" }, "x"), (error) => error.code === "provider_account" && error.status === 401 && !error.retryable && /Settings/.test(error.message));
   const limited = loadLlm({ claude: (Sdk) => [new Sdk.RateLimitError()] });
   await assert.rejects(() => limited.llm.generateText({ provider: "anthropic", apiKey: "k" }, "x"), (error) => error.code === "rate_limited");
   const overloaded = loadLlm({ claude: (Sdk) => [new Sdk.APIError(529)] });
   await assert.rejects(() => overloaded.llm.generateText({ provider: "anthropic", apiKey: "k" }, "x"), (error) => error.code === "request_failed" && error.retryable);
   const refused = loadLlm({ claude: [{ stop_reason: "refusal", content: [] }] });
   await assert.rejects(() => refused.llm.generateText({ provider: "anthropic", apiKey: "k" }, "x"), (error) => error.code === "empty_response" && !error.retryable);
+});
+
+test("reply drafts get medium effort, no credit is an account problem, and Gemini's per-attempt limit is not applied", async () => {
+  const draft = loadLlm({ claude: [{ stop_reason: "end_turn", content: [{ type: "text", text: "Hi" }] }] });
+  await draft.llm.generateText({ provider: "anthropic", apiKey: "k" }, "reply", { attemptTimeoutMs: 25_000 });
+  assert.equal(draft.claudeRequests[0].output_config.effort, "medium");
+  assert.equal(draft.claudeRequests[0].output_config.format, undefined);
+  assert.equal(seenOptions.at(-1).timeout, 60_000, "the SDK gets the provider timeout, not Gemini's 25 s attempt limit");
+  const broke = loadLlm({ claude: (Sdk) => { const error = new Sdk.BadRequestError(); error.message = "Your credit balance is too low to access the Anthropic API."; return [error]; } });
+  await assert.rejects(() => broke.llm.generateText({ provider: "anthropic", apiKey: "k" }, "x", { responseJsonSchema: SCHEMA }), (error) => error.code === "provider_account" && /credit/.test(error.message));
+  assert.equal(broke.claudeRequests.length, 1, "no pointless retry without the schema when the account has no credit");
 });
 
 test("a schema Claude cannot take is retried once with the format from the prompt only", async () => {
@@ -122,7 +136,7 @@ test("ChatGPT gets a Bearer key, the schema as response_format, and maps its err
   const rejected = loadLlm({ openai: [{ status: 401, body: {} }] });
   await assert.rejects(() => rejected.llm.generateText({ provider: "openai", apiKey: "bad" }, "x"), (error) => error.status === 401 && !error.retryable);
   const noCredit = loadLlm({ openai: [{ status: 429, body: { error: { code: "insufficient_quota" } } }] });
-  await assert.rejects(() => noCredit.llm.generateText({ provider: "openai", apiKey: "k" }, "x"), (error) => error.code === "request_failed" && /credit/.test(error.message), "no credit is not a rate limit to wait out");
+  await assert.rejects(() => noCredit.llm.generateText({ provider: "openai", apiKey: "k" }, "x"), (error) => error.code === "provider_account" && /credit/.test(error.message), "no credit is not a rate limit to wait out");
   const busy = loadLlm({ openai: [{ status: 429, body: {} }] });
   await assert.rejects(() => busy.llm.generateText({ provider: "openai", apiKey: "k" }, "x"), (error) => error.code === "rate_limited");
   const down = loadLlm({ openai: [{ status: 503, body: {} }] });

@@ -300,15 +300,17 @@ async function handle(url: URL, init: RequestInit): Promise<Response> {
   }
   if (path === "/api/profile/ai-provider") {
     // The demo keeps the choice for this tab only; a key is never checked with or sent to the service.
-    if (method === "GET") return json({ connection: s.aiConnection });
-    if (method === "DELETE") { s.aiConnection = null; return json({ connection: null }); }
+    // The demo cannot read the server's model settings, so it shows the defaults.
+    const model = () => s.aiConnection?.provider === "anthropic" ? "claude-sonnet-5-5" : s.aiConnection?.provider === "openai" ? "gpt-6.1-terra" : "gemini-3.5-flash-lite";
+    if (method === "GET") return json({ connection: s.aiConnection, model: model() });
+    if (method === "DELETE") { s.aiConnection = null; return json({ connection: null, model: model() }); }
     const provider = body.json?.provider;
     if (!isAiProvider(provider)) return json({ error: "invalid_provider" }, 400);
     const apiKey = cleanApiKey(provider, body.json?.apiKey);
     if (!apiKey) return json({ error: "invalid_key_format" }, 400);
     await thinking(500, 900, signal);
     s.aiConnection = { provider, keyHint: keyHint(apiKey), updatedAt: new Date().toISOString() };
-    return json({ connection: s.aiConnection });
+    return json({ connection: s.aiConnection, model: model() });
   }
   if (path === "/api/profile/answers") {
     if (method === "GET") return json({ answers: s.answers });

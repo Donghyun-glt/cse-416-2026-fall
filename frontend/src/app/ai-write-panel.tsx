@@ -14,6 +14,7 @@ export const AI_MAX_WAIT_SECONDS = 8;
 export const aiWriteErrors: Record<string, string> = {
   ai_rate_limited: "AI is busy right now. Try again in a moment.",
   ai_user_limit: "You’ve reached MailFlow’s AI limit for now. Try again in a few minutes.",
+  ai_provider_account: "Your connected AI service refused the request. Check the API key or its credit in Settings.",
   ai_unavailable: "AI is overloaded right now (Gemini is turning requests away). Try again in a minute.",
   ai_not_configured: "AI drafting is not configured on this server.",
   ai_empty_response: "AI did not return a draft. Try rephrasing your request.",

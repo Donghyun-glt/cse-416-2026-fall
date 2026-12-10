@@ -10,7 +10,8 @@
 const DEFAULT_MODEL = "gemini-3.5-flash-lite";
 const API_BASE = "https://generativelanguage.googleapis.com/v1beta/models";
 
-export type GeminiErrorCode = "not_configured" | "rate_limited" | "request_failed" | "empty_response";
+/** `provider_account`: the user's own connected service refused the key or has no credit (see llm.ts). */
+export type GeminiErrorCode = "not_configured" | "rate_limited" | "request_failed" | "empty_response" | "provider_account";
 
 // No TS parameter properties here: the test runner loads .ts files with Node's
 // strip-only type stripping, which rejects that syntax.
