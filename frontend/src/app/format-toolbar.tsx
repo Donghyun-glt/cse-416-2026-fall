@@ -41,6 +41,8 @@ const PATHS = {
   indent: "M3 21h18v-2H3v2zM3 8v8l4-4-4-4zm8 9h10v-2H11v2zM3 3v2h18V3H3zm8 6h10V7H11v2zm0 4h10v-2H11v2z",
   quote: "M6 17h3l2-4V7H5v6h3zm8 0h3l2-4V7h-6v6h3z",
   link: "M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z",
+  // A highlighter with a slash through it.
+  highlightOff: "M2.81 2.81 1.39 4.22l5.4 5.4L4 12.4V17h4.6l2.79-2.79 8.39 8.39 1.41-1.41L2.81 2.81zM7.77 15H6v-1.77l2.2-2.2 1.77 1.77L7.77 15zM20.71 6.04l-2.75-2.75a1 1 0 0 0-1.41 0l-4.35 4.35 1.41 1.41 3.64-3.64 1.34 1.34-3.64 3.64 1.41 1.41 4.35-4.35a1 1 0 0 0 0-1.41zM3 20h7v2H3z",
   clear: "M3.27 5L2 6.27l6.97 6.97L6.5 19h3l1.57-3.66L16.73 21 18 19.73 3.55 5.27 3.27 5zM6 5v.18L8.82 8h2.4l-.72 1.68 2.1 2.1L14.21 8H20V5H6z",
 } as const;
 
@@ -124,6 +126,21 @@ export function FormatToolbar({ editorRef, onChange, className = "" }: { editorR
       node.querySelectorAll<HTMLElement>("[style*='font-size']").forEach((inner) => { inner.style.fontSize = ""; });
     });
   });
+  // Takes the highlight off the selected text and keeps every other style. Spans that only
+  // carried the highlight are unwrapped, so no empty markup is left in the message.
+  const removeHighlight = () => run((editor, collapsed) => {
+    if (collapsed) return;
+    document.execCommand("styleWithCSS", false, "true");
+    document.execCommand("hiliteColor", false, "transparent");
+    editor.querySelectorAll<HTMLElement>("[style*='background']").forEach((node) => {
+      const background = node.style.backgroundColor;
+      if (background !== "transparent" && background !== "rgba(0, 0, 0, 0)") return;
+      node.style.removeProperty("background-color");
+      if (node.tagName === "SPAN" && !node.getAttribute("style")?.trim()) node.replaceWith(...Array.from(node.childNodes));
+      else if (!node.getAttribute("style")?.trim()) node.removeAttribute("style");
+    });
+    editor.normalize();
+  });
   const addLink = () => {
     const typed = window.prompt("Link address", "https://");
     if (!typed || !typed.trim() || typed.trim() === "https://") return;
@@ -154,6 +171,7 @@ export function FormatToolbar({ editorRef, onChange, className = "" }: { editorR
       <IconButton name="strike" label="Strikethrough" onClick={() => command("strikeThrough")} />
       <ColourButton label="Text colour" glyph="A" value={textColor} onApply={() => command("foreColor", textColor)} onPick={(next) => { setTextColor(next); command("foreColor", next); }} />
       <ColourButton label="Highlight colour" glyph="H" value={highlight} onApply={() => command("hiliteColor", highlight)} onPick={(next) => { setHighlight(next); command("hiliteColor", next); }} />
+      <IconButton name="highlightOff" label="Remove highlight" onClick={removeHighlight} />
       {divider}
       <IconButton name="alignLeft" label="Align left" onClick={() => command("justifyLeft")} />
       <IconButton name="alignCenter" label="Align centre" onClick={() => command("justifyCenter")} />
