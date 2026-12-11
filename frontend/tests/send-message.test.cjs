@@ -287,6 +287,8 @@ test("a forward of an HTML-only message carries its whole content, its inline im
   assert.doesNotMatch(text, /Short snippet only/);
   assert.match(html, /Apply by <b>Dec 13<\/b>/);
   assert.match(html, /src="cid:logo1"/);
+  assert.match(html, /From: <strong class="gmail_sendername" dir="auto">WSP<\/strong> <span dir="auto">&lt;<a href="mailto:wsp@school\.example">/, "the sender as Gmail writes it");
+  assert.match(html, /Date: Wed, Dec 9, 2026 at 10:00 AM<br>/);
   assert.doesNotMatch(html, /<script|onclick|javascript:/);
 });
 

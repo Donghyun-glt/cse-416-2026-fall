@@ -44,6 +44,7 @@ export function AiProviderSettings() {
   const [editing, setEditing] = useState<AiProvider | null>(null);
   const [apiKey, setApiKey] = useState("");
   const [busy, setBusy] = useState(false);
+  const [keyView, setKeyView] = useState(false); // "My API key" picked without a key yet: show where to connect one.
   const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const titleId = useId(), keyId = useId();
 
@@ -95,7 +96,7 @@ export function AiProviderSettings() {
       const response = await fetch("/api/profile/ai-provider", { method: "DELETE" });
       if (!response.ok) throw new Error("disconnect_failed");
       const data = await response.json().catch(() => null) as Partial<AiSettings> | null;
-      setConnection(null); setModel(data?.model ?? ""); setFallbacks(data?.fallbacks ?? []);
+      setConnection(null); setModel(data?.model ?? ""); setFallbacks(data?.fallbacks ?? []); setKeyView(false); setEditing(null);
       announceAiSettingsChange();
       setMessage({ kind: "ok", text: "Key removed. MailFlow uses its built-in AI." });
     } catch { setMessage({ kind: "error", text: "Couldn’t disconnect. Please try again." }); }
@@ -104,6 +105,16 @@ export function AiProviderSettings() {
 
   const connected = connection ? AI_PROVIDER_INFO[connection.provider] : null;
   const usingKey = Boolean(connection?.active);
+  // The key section (key card, connect buttons) shows only for "My API key": while the key is in use,
+  // or after the user picked that card to connect one. In Built-in mode none of it is needed.
+  const showKeySection = usingKey || keyView;
+  const choose = (wantKey: boolean) => {
+    if (busy) return;
+    setMessage(null);
+    if (!wantKey) { setKeyView(false); setEditing(null); if (usingKey) void switchMode(false); return; }
+    setKeyView(true);
+    if (connection) void switchMode(true); // A saved key: switch to it (and retry it if it was paused).
+  };
   return (
     <section className="mt-6 border-t border-mail-line pt-5" aria-labelledby={titleId}>
       {/* The tab is already called "AI model", so the heading is for screen readers only. */}
@@ -115,12 +126,14 @@ export function AiProviderSettings() {
       <div role="radiogroup" aria-label="AI used by MailFlow" className="mt-3 grid grid-cols-2 gap-2">
         {([
           { key: false, title: "Built-in AI", detail: "MailFlow’s Gemini · free" },
-          { key: true, title: connected ? `My ${connected.product} key` : "My API key", detail: connection && connected ? `${connected.company} · …${connection.keyHint}` : "Connect a key below" },
+          { key: true, title: connected ? `My ${connected.product} key` : "My API key", detail: connection && connected ? `${connected.company} · …${connection.keyHint}` : "Claude, ChatGPT or Gemini" },
         ] as const).map((option) => {
-          const selected = option.key === usingKey;
+          const selected = option.key === showKeySection;
+          // "In use" marks what actually runs: Built-in stays in use until a key is connected.
+          const inUse = option.key === usingKey;
           return (
-            <button key={String(option.key)} type="button" role="radio" aria-checked={selected} onClick={() => void switchMode(option.key)}
-              disabled={busy || !connection} title={!connection ? (option.key ? "Connect a key first" : "In use") : undefined}
+            <button key={String(option.key)} type="button" role="radio" aria-checked={selected} onClick={() => choose(option.key)}
+              disabled={busy}
               className={`flex min-w-0 items-start gap-2.5 rounded-xl border px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mail-accent ${selected
                 ? "border-mail-accent bg-mail-accent-tint"
                 : "border-mail-line hover:bg-mail-muted-surface disabled:opacity-50"} disabled:cursor-default`}>
@@ -130,7 +143,7 @@ export function AiProviderSettings() {
               <span className="min-w-0">
                 <span className={`block truncate text-[13px] font-bold ${selected ? "text-mail-accent" : "text-foreground"}`}>{option.title}</span>
                 <span className="mt-0.5 block truncate text-[11px] text-mail-muted">{option.detail}</span>
-                {selected && <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-mail-surface px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-mail-accent">In use</span>}
+                {inUse && <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-mail-surface px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-mail-accent">In use</span>}
               </span>
             </button>
           );
@@ -152,64 +165,68 @@ export function AiProviderSettings() {
         </p>
       </div>
 
-      <h4 className="mt-5 px-1 text-xs font-semibold text-mail-muted">Your API key</h4>
-      <p className="mt-1 px-1 text-[11px] leading-4 text-mail-muted">One key per account: Claude, ChatGPT or Gemini. Usage is billed to your API account, and the key stays saved when you switch to Built-in AI.</p>
-      <div className="mt-2 flex items-center justify-between gap-3 rounded-xl border border-mail-line px-3 py-2.5">
-        <div className="min-w-0">
-          <p className="flex items-center gap-1.5 text-sm font-semibold">{connection === undefined ? (loadFailed ? "Couldn’t load" : "Loading…") : connected ? connected.product : "No key connected"}</p>
-          <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-mail-muted">
-            {connection && connected ? <>Key ending in {connection.keyHint}
-              <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${connection.active ? "bg-mail-accent-tint text-mail-accent" : "bg-mail-muted-surface text-mail-muted"}`}>{connection.active ? "In use" : "Saved · not in use"}</span>
-            </> : "Connect one below"}
-          </p>
-          {connection?.issue && (
-            <p role="status" className="mt-1.5 rounded-md bg-mail-warning-tint px-2 py-1 text-[11px] leading-4 text-mail-warning">
-              {aiIssueWarning(connection.provider, connection.issue.kind, connection.issue.until ? new Date(connection.issue.until).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : undefined).text}
-              {" "}{connection.active ? "Your key is paused: use Built-in AI, or fix it and choose your key again to retry." : ""}
+      {showKeySection && (<>
+        <h4 className="mt-5 px-1 text-xs font-semibold text-mail-muted">Your API key</h4>
+        {!connection && <p className="mt-1 px-1 text-[11px] leading-4 text-mail-accent">Built-in AI stays in use until you connect a key.</p>}
+        <p className="mt-1 px-1 text-[11px] leading-4 text-mail-muted">One key per account: Claude, ChatGPT or Gemini. Usage is billed to your API account, and the key stays saved when you switch to Built-in AI.</p>
+        <div className="mt-2 flex items-center justify-between gap-3 rounded-xl border border-mail-line px-3 py-2.5">
+          <div className="min-w-0">
+            <p className="flex items-center gap-1.5 text-sm font-semibold">{connection === undefined ? (loadFailed ? "Couldn’t load" : "Loading…") : connected ? connected.product : "No key connected"}</p>
+            <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-mail-muted">
+              {connection && connected ? <>Key ending in {connection.keyHint}
+                <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${connection.active ? "bg-mail-accent-tint text-mail-accent" : "bg-mail-muted-surface text-mail-muted"}`}>{connection.active ? "In use" : "Saved · not in use"}</span>
+              </> : "Connect one below"}
             </p>
-          )}
-        </div>
-        {connection && <button type="button" onClick={() => void disconnect()} disabled={busy} className="shrink-0 rounded-lg border border-mail-line px-3 py-1.5 text-xs font-semibold transition-colors hover:bg-mail-muted-surface disabled:opacity-50">Remove key</button>}
-      </div>
-
-      <div className="mt-2 grid grid-cols-3 gap-2">
-        {AI_PROVIDERS.map((provider) => (
-          // Waits for the current state, but a failed load must not lock the buttons for good.
-          <button key={provider} type="button" onClick={() => start(provider)} disabled={busy || (connection === undefined && !loadFailed)}
-            aria-expanded={editing === provider}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-2 py-2.5 text-center text-[12px] font-bold leading-tight transition focus-visible:outline-none focus-visible:ring-4 disabled:opacity-50 ${BUTTON[provider]}`}>
-            <Logo provider={provider} />
-            {/* One key per account: connecting another service replaces the stored key. */}
-            {connection?.provider === provider ? `Change ${AI_PROVIDER_INFO[provider].product} key` : connection ? `Switch to ${AI_PROVIDER_INFO[provider].product}` : `Connect ${AI_PROVIDER_INFO[provider].product}`}
-          </button>
-        ))}
-      </div>
-
-      {editing && (
-        <form onSubmit={save} className="mt-3 rounded-lg border border-mail-line bg-mail-muted-surface px-3 py-3 text-xs leading-5">
-          <label htmlFor={keyId} className="block font-semibold text-mail-secondary">{AI_PROVIDER_INFO[editing].company} API key</label>
-          <input id={keyId} type="password" autoComplete="off" spellCheck={false} value={apiKey} onChange={(event) => setApiKey(event.target.value)}
-            placeholder={`${AI_PROVIDER_INFO[editing].keyPrefix}…`} disabled={busy}
-            className="mt-1 w-full rounded-lg border border-mail-line bg-mail-surface px-3 py-2 text-sm text-foreground outline-none focus:ring-2 focus:ring-mail-accent/40 disabled:opacity-60" />
-          <p className="mt-2 text-mail-muted">
-            An API key, not a {AI_PROVIDER_INFO[editing].subscription} subscription. Your email text is then sent to {AI_PROVIDER_INFO[editing].company} for AI features.{" "}
-            <a href={AI_PROVIDER_INFO[editing].keyUrl} target="_blank" rel="noopener noreferrer" className="font-semibold text-mail-accent hover:underline">
-              Get a key<span aria-hidden="true"> ↗</span><span className="sr-only"> (opens in a new tab)</span>
-            </a>
-            {AI_PROVIDER_INFO[editing].dataNote && <span className="mt-1 block">{AI_PROVIDER_INFO[editing].dataNote}</span>}
-          </p>
-          <p className="mt-2 rounded-md bg-mail-warning-tint px-2.5 py-2 text-mail-warning">
-            <span className="font-semibold">Protect your spending:</span> create a key just for MailFlow and set a spending limit for it, so a mistake or misuse can never cost more than you chose.{" "}
-            <a href={AI_PROVIDER_INFO[editing].limitsUrl} target="_blank" rel="noopener noreferrer" className="font-semibold underline">
-              Set a limit in the {AI_PROVIDER_INFO[editing].company} console<span aria-hidden="true"> ↗</span><span className="sr-only"> (opens in a new tab)</span>
-            </a>
-          </p>
-          <div className="mt-2 flex items-center gap-3">
-            <button type="submit" disabled={busy || !apiKey.trim()} className="rounded-lg bg-[#5944d8] px-3 py-1.5 font-bold text-white hover:bg-[#4936c2] disabled:opacity-50">{busy ? "Checking…" : "Save"}</button>
-            <button type="button" onClick={() => setEditing(null)} disabled={busy} className="font-semibold text-mail-secondary hover:underline disabled:opacity-50">Cancel</button>
+            {connection?.issue && (
+              <p role="status" className="mt-1.5 rounded-md bg-mail-warning-tint px-2 py-1 text-[11px] leading-4 text-mail-warning">
+                {aiIssueWarning(connection.provider, connection.issue.kind, connection.issue.until ? new Date(connection.issue.until).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : undefined).text}
+                {" "}{connection.active ? "Your key is paused: use Built-in AI, or fix it and choose your key again to retry." : ""}
+              </p>
+            )}
           </div>
-        </form>
-      )}
+          {connection && <button type="button" onClick={() => void disconnect()} disabled={busy} className="shrink-0 rounded-lg border border-mail-line px-3 py-1.5 text-xs font-semibold transition-colors hover:bg-mail-muted-surface disabled:opacity-50">Remove key</button>}
+        </div>
+
+        <div className="mt-2 grid grid-cols-3 gap-2">
+          {AI_PROVIDERS.map((provider) => (
+            // Waits for the current state, but a failed load must not lock the buttons for good.
+            <button key={provider} type="button" onClick={() => start(provider)} disabled={busy || (connection === undefined && !loadFailed)}
+              aria-expanded={editing === provider}
+              className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-2 py-2.5 text-center text-[12px] font-bold leading-tight transition focus-visible:outline-none focus-visible:ring-4 disabled:opacity-50 ${BUTTON[provider]}`}>
+              <Logo provider={provider} />
+              {/* One key per account: connecting another service replaces the stored key. */}
+              {connection?.provider === provider ? `Change ${AI_PROVIDER_INFO[provider].product} key` : connection ? `Switch to ${AI_PROVIDER_INFO[provider].product}` : `Connect ${AI_PROVIDER_INFO[provider].product}`}
+            </button>
+          ))}
+        </div>
+
+        {editing && (
+          <form onSubmit={save} className="mt-3 rounded-lg border border-mail-line bg-mail-muted-surface px-3 py-3 text-xs leading-5">
+            <label htmlFor={keyId} className="block font-semibold text-mail-secondary">{AI_PROVIDER_INFO[editing].company} API key</label>
+            <input id={keyId} type="password" autoComplete="off" spellCheck={false} value={apiKey} onChange={(event) => setApiKey(event.target.value)}
+              placeholder={`${AI_PROVIDER_INFO[editing].keyPrefix}…`} disabled={busy}
+              className="mt-1 w-full rounded-lg border border-mail-line bg-mail-surface px-3 py-2 text-sm text-foreground outline-none focus:ring-2 focus:ring-mail-accent/40 disabled:opacity-60" />
+            <p className="mt-2 text-mail-muted">
+              An API key, not a {AI_PROVIDER_INFO[editing].subscription} subscription. Your email text is then sent to {AI_PROVIDER_INFO[editing].company} for AI features.{" "}
+              <a href={AI_PROVIDER_INFO[editing].keyUrl} target="_blank" rel="noopener noreferrer" className="font-semibold text-mail-accent hover:underline">
+                Get a key<span aria-hidden="true"> ↗</span><span className="sr-only"> (opens in a new tab)</span>
+              </a>
+              {AI_PROVIDER_INFO[editing].dataNote && <span className="mt-1 block">{AI_PROVIDER_INFO[editing].dataNote}</span>}
+            </p>
+            <p className="mt-2 rounded-md bg-mail-warning-tint px-2.5 py-2 text-mail-warning">
+              <span className="font-semibold">Protect your spending:</span> create a key just for MailFlow and set a spending limit for it, so a mistake or misuse can never cost more than you chose.{" "}
+              <a href={AI_PROVIDER_INFO[editing].limitsUrl} target="_blank" rel="noopener noreferrer" className="font-semibold underline">
+                Set a limit in the {AI_PROVIDER_INFO[editing].company} console<span aria-hidden="true"> ↗</span><span className="sr-only"> (opens in a new tab)</span>
+              </a>
+            </p>
+            <div className="mt-2 flex items-center gap-3">
+              <button type="submit" disabled={busy || !apiKey.trim()} className="rounded-lg bg-[#5944d8] px-3 py-1.5 font-bold text-white hover:bg-[#4936c2] disabled:opacity-50">{busy ? "Checking…" : "Save"}</button>
+              <button type="button" onClick={() => setEditing(null)} disabled={busy} className="font-semibold text-mail-secondary hover:underline disabled:opacity-50">Cancel</button>
+            </div>
+          </form>
+        )}
+      </>)}
+
       {loadFailed && connection === undefined && !message && <p role="alert" className="mt-2 px-1 text-xs text-mail-danger">Couldn’t load your AI setting. You can still connect a service.</p>}
       {message && <p role={message.kind === "error" ? "alert" : "status"} className={`mt-2 px-1 text-xs ${message.kind === "error" ? "text-mail-danger" : "text-mail-success"}`}>{message.text}</p>}
     </section>

@@ -60,6 +60,16 @@ function quoteDate(value: string) {
   return `${day} at ${clock}`;
 }
 
+/** "Name <a@b.c>" the way Gmail writes a person in a forward's header: the name in bold, the address as a mail link. */
+function forwardedPerson(value: string) {
+  const clean = cleanHeader(value);
+  const match = clean.match(/^\s*"?([^"<]*?)"?\s*<([^<>\s]+@[^<>\s]+)>\s*$/);
+  if (!match) return escapeHtml(clean);
+  const [, name, address] = match;
+  const link = `&lt;<a href="mailto:${escapeHtml(address)}">${escapeHtml(address)}</a>&gt;`;
+  return name ? `<strong class="gmail_sendername" dir="auto">${escapeHtml(name)}</strong> <span dir="auto">${link}</span>` : `<span dir="auto">${link}</span>`;
+}
+
 function prefixedSubject(subject: string, prefix: "Re:" | "Fwd:") {
   const clean = cleanHeader(subject || "(no subject)");
   return new RegExp(`^${prefix.slice(0, -1)}:`, "i").test(clean) ? clean : `${prefix} ${clean}`;
@@ -465,8 +475,8 @@ export async function buildOutgoingMessage(
     Bcc: typed.bcc.list,
     Subject: encodedHeader(prefixedSubject(subject, "Fwd:")),
   }, {
-    text: `${body ? `${body}\r\n\r\n` : ""}---------- Forwarded message ---------\r\nFrom: ${cleanHeader(from)}\r\nDate: ${cleanHeader(date)}\r\nSubject: ${cleanHeader(subject)}\r\nTo: ${cleanHeader(originalHeaders.get("to") ?? "")}\r\n\r\n${originalText}`,
-    html: withHtml ? `${body ? `<div dir="ltr">${ownHtml}</div><br>` : ""}<div class="gmail_quote"><div dir="ltr">---------- Forwarded message ---------<br>From: ${escapeHtml(cleanHeader(from))}<br>Date: ${escapeHtml(cleanHeader(date))}<br>Subject: ${escapeHtml(cleanHeader(subject))}<br>To: ${escapeHtml(cleanHeader(originalHeaders.get("to") ?? ""))}<br><br></div>${originalHtml}</div>` : undefined,
+    text: `${body ? `${body}\r\n\r\n` : ""}---------- Forwarded message ---------\r\nFrom: ${cleanHeader(from)}\r\nDate: ${quoteDate(date)}\r\nSubject: ${cleanHeader(subject)}\r\nTo: ${cleanHeader(originalHeaders.get("to") ?? "")}\r\n\r\n${originalText}`,
+    html: withHtml ? `${body ? `<div dir="ltr">${ownHtml}</div><br>` : ""}<div class="gmail_quote"><div dir="ltr">---------- Forwarded message ---------<br>From: ${forwardedPerson(from)}<br>Date: ${escapeHtml(quoteDate(date))}<br>Subject: ${escapeHtml(cleanHeader(subject))}<br>To: ${escapeHtml(cleanHeader(originalHeaders.get("to") ?? ""))}<br><br></div>${originalHtml}</div>` : undefined,
   }, [...attachments, ...uploads], inline);
   // A forward starts a new conversation, so it is not tied to the original thread.
   return { raw };
