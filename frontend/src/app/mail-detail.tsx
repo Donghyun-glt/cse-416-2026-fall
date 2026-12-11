@@ -1545,9 +1545,7 @@ export function MailDetail({ message, myEmail, deleting, error, position, total,
               <div className="mx-auto mb-2 h-1.5 w-10 rounded-full bg-mail-line-strong/40" aria-hidden="true" />
               <button type="button" onClick={() => setReplySheetOpen(false)} aria-label="Close AI reply" className="absolute right-3 top-3 grid size-8 place-items-center rounded-full text-mail-secondary hover:bg-mail-muted-surface"><GIcon name="close" className="h-4 w-4" /></button>
             </div>
-            <Eyebrow className="flex items-center gap-1.5">✦ Suggested reply
-              {suggestion.status === "ready" && <span className="font-semibold normal-case tracking-normal text-mail-muted">{suggestion.cached ? "· saved" : "· just generated"}</span>}
-            </Eyebrow>
+            <Eyebrow>✦ Suggested reply</Eyebrow>
             <h3 className="mb-[11px] mt-[9px] text-[17px] tracking-[-0.02em]">Draft a response</h3>
 
             {suggestion.status === "skipped" && (
@@ -1575,7 +1573,6 @@ export function MailDetail({ message, myEmail, deleting, error, position, total,
 
             {(suggestion.status === "loading" || suggestion.status === "ready" || suggestion.status === "error") && (
               <>
-                <label htmlFor={`reply-${message.id}`} className="mb-[7px] block text-xs font-extrabold">Editable message</label>
                 <div className="relative">
                   <textarea id={`reply-${message.id}`} value={suggestion.draft} onChange={(event) => setSuggestion((current) => ({ ...current, draft: event.target.value }))}
                     rows={10} aria-label="Suggested reply" disabled={suggestion.status === "loading"} placeholder={suggestion.status === "error" ? "" : "Generating a reply with AI…"}

@@ -181,12 +181,23 @@ export function CalendarSuggestions({ messageId, onAnalyzedPriority }: { message
   }, [messageId, retry, onAnalyzedPriority]);
   const keys = candidateKeys(candidates);
   return <section className="space-y-4" aria-label="Email insights">
-    <div><Eyebrow>✦ Email insights</Eyebrow><h3 className="mt-[9px] text-[17px] tracking-[-0.02em]">At a glance</h3></div>
-    {analysis && <>
-      <p className="text-sm leading-6">{analysis.reason}</p>
-      {analysis.reviewNotes.map((note, index) => <p key={index} className="rounded-[10px] bg-mail-warning-tint p-3 text-xs text-mail-warning">{note}</p>)}
-      <small className="block text-[11px] leading-[1.6] text-mail-muted">AI suggestions may be inaccurate. Check the original message.</small>
-    </>}
+    {/* The AI summary leads the panel: a tinted card with an accent edge and larger type, so it is the
+        first thing read next to the message. A shimmer holds its place while the email is being read. */}
+    <div className="relative overflow-hidden rounded-[16px] border border-mail-accent-line/60 bg-gradient-to-br from-mail-accent-tint via-mail-accent-tint/50 to-mail-surface py-4 pl-5 pr-4 shadow-[0_8px_24px_rgba(89,68,216,0.10)]">
+      <span className="absolute inset-y-0 left-0 w-1 bg-gradient-to-b from-[#8b7bff] to-[#4a36c4]" aria-hidden="true" />
+      <Eyebrow>✦ AI summary</Eyebrow>
+      {analysis ? <>
+        <p className="mt-2 text-[16px] font-semibold leading-7 tracking-[-0.01em] text-foreground">{analysis.reason}</p>
+        {analysis.reviewNotes.map((note, index) => <p key={index} className="mt-3 rounded-[10px] bg-mail-warning-tint p-3 text-xs text-mail-warning">{note}</p>)}
+      </> : failed ? (
+        <p className="mt-2 text-sm text-mail-secondary">Couldn’t summarize this email.</p>
+      ) : (
+        <div className="mt-3 space-y-2" role="status" aria-label="Summarizing this email">
+          <span className="block h-3.5 w-[92%] animate-pulse rounded-full bg-mail-accent/15 motion-reduce:animate-none" />
+          <span className="block h-3.5 w-[70%] animate-pulse rounded-full bg-mail-accent/15 motion-reduce:animate-none" />
+        </div>
+      )}
+    </div>
     {analysis && <div className="flex items-center justify-between gap-3 border-t border-mail-line pt-3 text-xs">
       <span className="min-w-0 text-mail-secondary">{inSummary ? <>In Summary{todo.task ? <>: <span className="font-semibold text-foreground">{todo.task}</span></> : ""}</> : todo?.status === "done" ? "Marked done in Summary" : "Not in Summary"}</span>
       <button type="button" disabled={todoBusy} onClick={() => void markTodo(inSummary ? "done" : "open")} className={`${smallButton} shrink-0`}>{inSummary ? "Mark done" : "Add to Summary"}</button>

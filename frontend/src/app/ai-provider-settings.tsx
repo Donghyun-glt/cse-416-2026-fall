@@ -104,18 +104,37 @@ export function AiProviderSettings() {
 
   const connected = connection ? AI_PROVIDER_INFO[connection.provider] : null;
   const usingKey = Boolean(connection?.active);
-  const modeButton = (selected: boolean) => `flex-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors disabled:opacity-50 ${selected ? "bg-mail-surface text-foreground shadow-sm" : "text-mail-muted hover:text-foreground"}`;
   return (
     <section className="mt-6 border-t border-mail-line pt-5" aria-labelledby={titleId}>
-      <h3 id={titleId} className="px-1 text-xs font-semibold text-mail-muted">AI model</h3>
-      <p className="mt-1 px-1 text-xs leading-5 text-mail-muted">Choose which AI writes summaries, priorities and drafts.</p>
+      {/* The tab is already called "AI model", so the heading is for screen readers only. */}
+      <h3 id={titleId} className="sr-only">AI model</h3>
+      <p className="px-1 text-xs leading-5 text-mail-muted">Choose which AI writes summaries, priorities and drafts.</p>
 
-      <div role="radiogroup" aria-label="AI used by MailFlow" className="mt-3 flex gap-1 rounded-xl bg-mail-muted-surface p-1">
-        <button type="button" role="radio" aria-checked={!usingKey} onClick={() => void switchMode(false)} disabled={busy || !connection} className={modeButton(!usingKey)}>Built-in AI</button>
-        <button type="button" role="radio" aria-checked={usingKey} onClick={() => void switchMode(true)} disabled={busy || !connection}
-          title={connection ? undefined : "Connect a key first"} className={modeButton(usingKey)}>
-          {connected ? `My ${connected.product} key` : "My API key"}
-        </button>
+      {/* Two cards, one per choice: the chosen one is outlined in purple with a check and "In use",
+          so it is plain at a glance which AI runs, even with a key saved but switched off. */}
+      <div role="radiogroup" aria-label="AI used by MailFlow" className="mt-3 grid grid-cols-2 gap-2">
+        {([
+          { key: false, title: "Built-in AI", detail: "MailFlow’s Gemini · free" },
+          { key: true, title: connected ? `My ${connected.product} key` : "My API key", detail: connection && connected ? `${connected.company} · …${connection.keyHint}` : "Connect a key below" },
+        ] as const).map((option) => {
+          const selected = option.key === usingKey;
+          return (
+            <button key={String(option.key)} type="button" role="radio" aria-checked={selected} onClick={() => void switchMode(option.key)}
+              disabled={busy || !connection} title={!connection ? (option.key ? "Connect a key first" : "In use") : undefined}
+              className={`flex min-w-0 items-start gap-2.5 rounded-xl border px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mail-accent ${selected
+                ? "border-mail-accent bg-mail-accent-tint"
+                : "border-mail-line hover:bg-mail-muted-surface disabled:opacity-50"} disabled:cursor-default`}>
+              <span className={`mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border ${selected ? "border-mail-accent bg-mail-accent text-white" : "border-mail-line-strong"}`} aria-hidden="true">
+                {selected && <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className="size-2.5"><path d="m3.5 8.5 3 3 6-7" /></svg>}
+              </span>
+              <span className="min-w-0">
+                <span className={`block truncate text-[13px] font-bold ${selected ? "text-mail-accent" : "text-foreground"}`}>{option.title}</span>
+                <span className="mt-0.5 block truncate text-[11px] text-mail-muted">{option.detail}</span>
+                {selected && <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-mail-surface px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-mail-accent">In use</span>}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       {/* What answers now: the first model, then the ones tried in turn when it is busy (never another service). */}
@@ -138,7 +157,11 @@ export function AiProviderSettings() {
       <div className="mt-2 flex items-center justify-between gap-3 rounded-xl border border-mail-line px-3 py-2.5">
         <div className="min-w-0">
           <p className="flex items-center gap-1.5 text-sm font-semibold">{connection === undefined ? (loadFailed ? "Couldn’t load" : "Loading…") : connected ? connected.product : "No key connected"}</p>
-          <p className="mt-0.5 text-xs text-mail-muted">{connection && connected ? `Key ending in ${connection.keyHint} · ${connection.active ? "in use" : "saved, not in use"}` : "Connect one below"}</p>
+          <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-mail-muted">
+            {connection && connected ? <>Key ending in {connection.keyHint}
+              <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${connection.active ? "bg-mail-accent-tint text-mail-accent" : "bg-mail-muted-surface text-mail-muted"}`}>{connection.active ? "In use" : "Saved · not in use"}</span>
+            </> : "Connect one below"}
+          </p>
           {connection?.issue && (
             <p role="status" className="mt-1.5 rounded-md bg-mail-warning-tint px-2 py-1 text-[11px] leading-4 text-mail-warning">
               {aiIssueWarning(connection.provider, connection.issue.kind, connection.issue.until ? new Date(connection.issue.until).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : undefined).text}
