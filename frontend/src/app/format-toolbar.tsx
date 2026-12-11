@@ -53,10 +53,11 @@ const escapeHtml = (value: string) => value.replace(/[&<>"]/g, (char) => ({ "&":
 
 // onMouseDown is cancelled on every button so clicking it does not clear the text selection.
 // `active`: the style is on where the cursor is (bold text, a list...), shown as a grey box like Gmail.
+// The box uses the theme's line colour: Tailwind's `dark:` follows the OS setting, not MailFlow's own theme.
 function IconButton({ name, label, onClick, active }: { name: keyof typeof PATHS; label: string; onClick: () => void; active?: boolean }) {
   return (
     <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={onClick} aria-label={label} title={label} aria-pressed={active}
-      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded ${active ? "bg-black/10 text-foreground dark:bg-white/15" : "hover:bg-mail-muted-surface"}`}>
+      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded ${active ? "bg-mail-line text-foreground" : "hover:bg-mail-muted-surface"}`}>
       <svg viewBox="0 0 24 24" fill="currentColor" className="h-5 w-5" aria-hidden="true"><path d={PATHS[name]} /></svg>
     </button>
   );

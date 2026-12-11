@@ -31,7 +31,11 @@ function loadGemini(replies, { env = {}, clock } = {}) {
       const reply = queue.shift();
       if (!reply) throw new Error("Unexpected extra Gemini request");
       // "hang": Gemini holds the request until the caller gives up, as it does when overloaded.
-      if (reply === "hang") return new Promise((_, reject) => init.signal.addEventListener("abort", () => reject(init.signal.reason), { once: true }));
+      // AbortSignal.timeout() does not keep Node's event loop alive, so a ref'd timer holds it open until the abort.
+      if (reply === "hang") return new Promise((_, reject) => {
+        const keepAlive = setInterval(() => {}, 1000);
+        init.signal.addEventListener("abort", () => { clearInterval(keepAlive); reject(init.signal.reason); }, { once: true });
+      });
       return { status: reply.status, ok: reply.status >= 200 && reply.status < 300, json: async () => reply.body };
     },
   });
