@@ -281,6 +281,9 @@ test("a forward of an HTML-only message carries its whole content, its inline im
   assert.match(raw, /Content-ID: <logo1>/);
   assert.equal((raw.match(/filename\*=UTF-8''logo\.png/g) ?? []).length, 1, "the inline image is not attached a second time");
   assert.match(raw, /filename\*=UTF-8''guide\.pdf/);
+  assert.equal(sent[0].requestBody.threadId, "t1", "filed in the original's conversation, as Gmail does");
+  assert.match(raw, /^In-Reply-To: <n1@school\.example>\r$/m);
+  assert.match(raw, /^References: <n1@school\.example>\r$/m);
   const [text, html] = decodedParts(raw);
   assert.match(text, /^---------- Forwarded message ---------/);
   assert.match(text, /Apply by Dec 13\./, "the text comes from the HTML, not the snippet");

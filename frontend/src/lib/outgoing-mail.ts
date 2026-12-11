@@ -474,10 +474,13 @@ export async function buildOutgoingMessage(
     Cc: typed.cc.list,
     Bcc: typed.bcc.list,
     Subject: encodedHeader(prefixedSubject(subject, "Fwd:")),
+    // As Gmail does, the forward points at the original, so it joins the original's conversation.
+    "In-Reply-To": messageId,
+    References: cleanHeader(`${references} ${messageId}`),
   }, {
     text: `${body ? `${body}\r\n\r\n` : ""}---------- Forwarded message ---------\r\nFrom: ${cleanHeader(from)}\r\nDate: ${quoteDate(date)}\r\nSubject: ${cleanHeader(subject)}\r\nTo: ${cleanHeader(originalHeaders.get("to") ?? "")}\r\n\r\n${originalText}`,
     html: withHtml ? `${body ? `<div dir="ltr">${ownHtml}</div><br>` : ""}<div class="gmail_quote"><div dir="ltr">---------- Forwarded message ---------<br>From: ${forwardedPerson(from)}<br>Date: ${escapeHtml(quoteDate(date))}<br>Subject: ${escapeHtml(cleanHeader(subject))}<br>To: ${escapeHtml(cleanHeader(originalHeaders.get("to") ?? ""))}<br><br></div>${originalHtml}</div>` : undefined,
   }, [...attachments, ...uploads], inline);
-  // A forward starts a new conversation, so it is not tied to the original thread.
-  return { raw };
+  // Like Gmail, the forward is filed in the original's conversation (for the user; recipients see a new one).
+  return { raw, threadId };
 }
