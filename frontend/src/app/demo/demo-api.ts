@@ -302,14 +302,15 @@ async function handle(url: URL, init: RequestInit): Promise<Response> {
     // The demo keeps the choice for this tab only; a key is never checked with or sent to the service.
     // The demo cannot read the server's model settings, so it shows the defaults.
     const model = () => s.aiConnection?.active ? AI_PROVIDER_INFO[s.aiConnection.provider].model : "gemini-3.5-flash-lite";
-    if (method === "GET") return json({ connection: s.aiConnection, model: model() });
-    if (method === "DELETE") { s.aiConnection = null; return json({ connection: null, model: model() }); }
+    const fallbacks = () => s.aiConnection?.active ? [AI_PROVIDER_INFO[s.aiConnection.provider].fallbackModel] : ["gemini-3.1-flash-lite", "gemini-3.8-flash"];
+    if (method === "GET") return json({ connection: s.aiConnection, model: model(), fallbacks: fallbacks() });
+    if (method === "DELETE") { s.aiConnection = null; return json({ connection: null, model: model(), fallbacks: fallbacks() }); }
     if (method === "PATCH") {
       const active = body.json?.active;
       if (typeof active !== "boolean") return json({ error: "invalid_mode" }, 400);
       if (!s.aiConnection) return json({ error: "no_key" }, 409);
       s.aiConnection = { ...s.aiConnection, active };
-      return json({ connection: s.aiConnection, model: model() });
+      return json({ connection: s.aiConnection, model: model(), fallbacks: fallbacks() });
     }
     const provider = body.json?.provider;
     if (!isAiProvider(provider)) return json({ error: "invalid_provider" }, 400);
@@ -317,7 +318,7 @@ async function handle(url: URL, init: RequestInit): Promise<Response> {
     if (!apiKey) return json({ error: "invalid_key_format" }, 400);
     await thinking(500, 900, signal);
     s.aiConnection = { provider, keyHint: keyHint(apiKey), updatedAt: new Date().toISOString(), active: true, issue: null };
-    return json({ connection: s.aiConnection, model: model() });
+    return json({ connection: s.aiConnection, model: model(), fallbacks: fallbacks() });
   }
   if (path === "/api/profile/answers") {
     if (method === "GET") return json({ answers: s.answers });

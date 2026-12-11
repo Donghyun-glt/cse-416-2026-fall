@@ -14,7 +14,7 @@ const BUTTON: Record<AiProvider, string> = {
 function Logo({ provider }: { provider: AiProvider }) {
   const [missing, setMissing] = useState(false);
   if (missing) return null;
-  // Official marks go in public/brand/ (claude.svg, and a white chatgpt.svg for the black button).
+  // Official marks go in public/brand/ (claude.svg, a white chatgpt.svg for the black button, gemini.svg).
   // eslint-disable-next-line @next/next/no-img-element -- A small static SVG; next/image adds nothing here.
   return <img src={AI_PROVIDER_INFO[provider].logo} alt="" width={18} height={18} className="h-[18px] w-[18px] shrink-0" onError={() => setMissing(true)} />;
 }
@@ -37,6 +37,7 @@ const errorText = (provider: AiProvider, code: string) => {
 export function AiProviderSettings() {
   const [connection, setConnection] = useState<AiConnection | undefined>(undefined); // undefined = loading
   const [model, setModel] = useState(""); // The model MailFlow's AI runs on now, as the server reports it.
+  const [fallbacks, setFallbacks] = useState<string[]>([]); // The models tried next, in order, when that one is busy.
   const [loadFailed, setLoadFailed] = useState(false);
   const [editing, setEditing] = useState<AiProvider | null>(null);
   const [apiKey, setApiKey] = useState("");
@@ -50,7 +51,7 @@ export function AiProviderSettings() {
       .then(async (response) => {
         const data = await response.json().catch(() => null) as Partial<AiSettings> | null;
         if (!response.ok || !data || !("connection" in data)) throw new Error("load_failed");
-        setConnection(data.connection ?? null); setModel(data.model ?? "");
+        setConnection(data.connection ?? null); setModel(data.model ?? ""); setFallbacks(data.fallbacks ?? []);
       })
       .catch(() => { if (!controller.signal.aborted) setLoadFailed(true); });
     return () => controller.abort();
@@ -65,7 +66,7 @@ export function AiProviderSettings() {
       const response = await fetch("/api/profile/ai-provider", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ provider: editing, apiKey }) });
       const data = await response.json().catch(() => null) as (Partial<AiSettings> & { error?: string }) | null;
       if (!response.ok || !data?.connection) throw new Error(data?.error ?? "save_failed");
-      setConnection(data.connection); setModel(data.model ?? ""); setEditing(null); setApiKey("");
+      setConnection(data.connection); setModel(data.model ?? ""); setFallbacks(data.fallbacks ?? []); setEditing(null); setApiKey("");
       announceAiSettingsChange();
       setMessage({ kind: "ok", text: `Connected. MailFlow’s AI now runs on ${data.model ? modelName(data.model) : AI_PROVIDER_INFO[data.connection.provider].product}.` });
     } catch (cause) { setMessage({ kind: "error", text: errorText(editing, cause instanceof Error ? cause.message : "") }); }
@@ -79,7 +80,7 @@ export function AiProviderSettings() {
       const response = await fetch("/api/profile/ai-provider", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ active }) });
       const data = await response.json().catch(() => null) as (Partial<AiSettings> & { error?: string }) | null;
       if (!response.ok || !data?.connection) throw new Error(data?.error ?? "switch_failed");
-      setConnection(data.connection); setModel(data.model ?? "");
+      setConnection(data.connection); setModel(data.model ?? ""); setFallbacks(data.fallbacks ?? []);
       announceAiSettingsChange();
       setMessage({ kind: "ok", text: active ? `Now using your ${AI_PROVIDER_INFO[data.connection.provider].product} key.` : "Now using MailFlow’s built-in AI. Your key stays saved." });
     } catch { setMessage({ kind: "error", text: "Couldn’t switch. Please try again." }); }
@@ -92,7 +93,7 @@ export function AiProviderSettings() {
       const response = await fetch("/api/profile/ai-provider", { method: "DELETE" });
       if (!response.ok) throw new Error("disconnect_failed");
       const data = await response.json().catch(() => null) as Partial<AiSettings> | null;
-      setConnection(null); setModel(data?.model ?? "");
+      setConnection(null); setModel(data?.model ?? ""); setFallbacks(data?.fallbacks ?? []);
       announceAiSettingsChange();
       setMessage({ kind: "ok", text: "Key removed. MailFlow uses its built-in AI." });
     } catch { setMessage({ kind: "error", text: "Couldn’t disconnect. Please try again." }); }
@@ -105,9 +106,7 @@ export function AiProviderSettings() {
   return (
     <section className="mt-6 border-t border-mail-line pt-5" aria-labelledby={titleId}>
       <h3 id={titleId} className="px-1 text-xs font-semibold text-mail-muted">AI model</h3>
-      <p className="mt-1 px-1 text-xs leading-5 text-mail-muted">
-        MailFlow uses its built-in AI. Connect one Claude, ChatGPT or Gemini API key to run every AI feature on that service instead; usage is billed to your API account. You can switch back and forth without removing the key.
-      </p>
+      <p className="mt-1 px-1 text-xs leading-5 text-mail-muted">Choose which AI writes summaries, priorities and drafts.</p>
 
       <div role="radiogroup" aria-label="AI used by MailFlow" className="mt-3 flex gap-1 rounded-xl bg-mail-muted-surface p-1">
         <button type="button" role="radio" aria-checked={!usingKey} onClick={() => void switchMode(false)} disabled={busy || !connection} className={modeButton(!usingKey)}>Built-in AI</button>
@@ -116,30 +115,39 @@ export function AiProviderSettings() {
           {connected ? `My ${connected.product} key` : "My API key"}
         </button>
       </div>
-      <p className="mt-1.5 px-1 text-[11px] leading-4 text-mail-muted">
-        {usingKey && connected
-          ? `Only your ${connected.product} key is used. If ${connected.company} is busy, a lighter ${connected.product} model answers on the same key; if the key fails, you’ll see why instead of MailFlow switching AI.`
-          : connection ? "MailFlow’s own Gemini models answer. Your key stays saved but is not used." : "MailFlow’s own Gemini models answer. Connect a key below to use your own service."}
-      </p>
 
-      <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-mail-line px-3 py-2.5">
+      {/* What answers now: the first model, then the ones tried in turn when it is busy (never another service). */}
+      <div className="mt-3 rounded-xl border border-mail-line px-3 py-2.5">
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-mail-muted">Now running</p>
+        <p className="mt-0.5 flex items-center gap-1.5 text-sm font-semibold" title={model || undefined}>
+          <span className={`size-1.5 rounded-full ${connection?.active && connection.issue ? "bg-mail-warning" : "bg-mail-success"}`} aria-hidden="true" />
+          {model ? modelName(model) : connection === undefined ? (loadFailed ? "Couldn’t load" : "Loading…") : "—"}
+        </p>
+        {fallbacks.length > 0 && <p className="mt-1 text-[11px] leading-4 text-mail-muted">If it’s busy: {fallbacks.map(modelName).join(" → ")}</p>}
+        <p className="mt-1.5 text-[11px] leading-4 text-mail-muted">
+          {usingKey && connected
+            ? `Runs on your ${connected.company} key only. If the key fails, you’ll see why; MailFlow never switches AI on its own.`
+            : "MailFlow’s own Gemini models, free to use."}
+        </p>
+      </div>
+
+      <h4 className="mt-5 px-1 text-xs font-semibold text-mail-muted">Your API key</h4>
+      <p className="mt-1 px-1 text-[11px] leading-4 text-mail-muted">One key per account: Claude, ChatGPT or Gemini. Usage is billed to your API account, and the key stays saved when you switch to Built-in AI.</p>
+      <div className="mt-2 flex items-center justify-between gap-3 rounded-xl border border-mail-line px-3 py-2.5">
         <div className="min-w-0">
-          <p className="text-sm font-semibold">{connection === undefined ? (loadFailed ? "Couldn’t load" : "Loading…") : connected ? connected.product : "No key connected"}</p>
-          <p className="mt-0.5 text-xs text-mail-muted">{connection && connected ? `${connected.company} API key ending in ${connection.keyHint}${connection.active ? "" : " · saved, not in use"}` : "One key per account"}</p>
+          <p className="flex items-center gap-1.5 text-sm font-semibold">{connection === undefined ? (loadFailed ? "Couldn’t load" : "Loading…") : connected ? connected.product : "No key connected"}</p>
+          <p className="mt-0.5 text-xs text-mail-muted">{connection && connected ? `Key ending in ${connection.keyHint} · ${connection.active ? "in use" : "saved, not in use"}` : "Connect one below"}</p>
           {connection?.issue && (
             <p role="status" className="mt-1.5 rounded-md bg-mail-warning-tint px-2 py-1 text-[11px] leading-4 text-mail-warning">
               {aiIssueWarning(connection.provider, connection.issue.kind, connection.issue.until ? new Date(connection.issue.until).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : undefined).text}
               {" "}{connection.active ? "Your key is paused: use Built-in AI, or fix it and choose your key again to retry." : ""}
             </p>
           )}
-          {model && <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-mail-muted-surface px-2 py-0.5 text-[11px] font-semibold text-mail-secondary" title={model}>
-            <span className="h-1.5 w-1.5 rounded-full bg-mail-success" aria-hidden="true" />Model: {modelName(model)}
-          </p>}
         </div>
         {connection && <button type="button" onClick={() => void disconnect()} disabled={busy} className="shrink-0 rounded-lg border border-mail-line px-3 py-1.5 text-xs font-semibold transition-colors hover:bg-mail-muted-surface disabled:opacity-50">Remove key</button>}
       </div>
 
-      <div className="mt-3 grid grid-cols-3 gap-2">
+      <div className="mt-2 grid grid-cols-3 gap-2">
         {AI_PROVIDERS.map((provider) => (
           // Waits for the current state, but a failed load must not lock the buttons for good.
           <button key={provider} type="button" onClick={() => start(provider)} disabled={busy || (connection === undefined && !loadFailed)}

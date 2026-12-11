@@ -13,7 +13,7 @@
 // it in that service's words, and requests stop going to the service until it can work again
 // (the user changes the key or switches back to it, or the recorded time passes).
 import Anthropic from "@anthropic-ai/sdk";
-import { GeminiError, generateText as generateWithGemini, generateWithKey as generateWithGeminiKey, geminiModel, type GenerateOptions } from "./gemini";
+import { GeminiError, generateText as generateWithGemini, generateWithKey as generateWithGeminiKey, geminiModel, geminiModels, type GenerateOptions } from "./gemini";
 import { AI_PROVIDER_INFO, issueStands, type AiIssue, type AiIssueKind, type AiProvider, type AiProviderInfo } from "./ai-provider";
 import { clearAiProviderIssue, getAiProvider, recordAiProviderIssue } from "./mailflow-db";
 
@@ -61,6 +61,11 @@ export async function aiChoiceFor(userId: number | null): Promise<AiChoice> {
 /** The model a choice tries first, for cache keys and the `model` field the routes return. */
 export function aiModel(choice: AiChoice) {
   return choice ? providerModels(choice.provider)[0] : geminiModel();
+}
+
+/** The models tried after the first one, in order, for Settings (the built-in list, or the service's lighter model). */
+export function aiFallbackModels(choice: AiChoice) {
+  return (choice ? providerModels(choice.provider) : geminiModels()).slice(1);
 }
 
 export async function generateText(choice: AiChoice, prompt: string, options: GenerateOptions = {}): Promise<string> {

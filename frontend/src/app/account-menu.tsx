@@ -66,6 +66,17 @@ function ThemePicker({ theme, onChange }: { theme: MailTheme; onChange: (theme: 
   );
 }
 
+// Settings is split into three tabs so each part stays short: the account and its Google access,
+// which AI MailFlow runs on, and what MailFlow knows about the user.
+const SETTINGS_TABS = [
+  { id: "general", label: "General" },
+  { id: "ai", label: "AI model" },
+  { id: "personal", label: "Personalization" },
+] as const;
+type SettingsTab = (typeof SETTINGS_TABS)[number]["id"];
+// Each tab's first section drops the divider line it has when the sections are stacked.
+const PANEL = "[&>*:first-child]:mt-0 [&>*:first-child]:border-t-0 [&>*:first-child]:pt-0";
+
 export function AccountMenu({ profile, access, theme, onThemeChange }: {
   profile: { name: string; email: string; picture?: string };
   /** What MailFlow may use; null while it is still being asked. */
@@ -75,6 +86,8 @@ export function AccountMenu({ profile, access, theme, onThemeChange }: {
 }) {
   const [open, setOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [tab, setTab] = useState<SettingsTab>("general");
+  const tabsId = useId();
   // A modal dialog does not stop the page behind it from scrolling; hold it still while Settings is open.
   useEffect(() => {
     if (!settingsOpen) return;
@@ -212,14 +225,39 @@ export function AccountMenu({ profile, access, theme, onThemeChange }: {
           <div><span className="block text-[11px] font-extrabold uppercase tracking-[0.12em] text-mail-accent">Account</span><h2 id={settingsTitleId} className="mt-1.5 text-2xl tracking-[-0.03em]">Settings</h2></div>
           <form method="dialog"><button type="submit" aria-label="Close settings" className="grid size-9 place-items-center rounded-full text-mail-secondary transition-colors hover:bg-mail-muted-surface"><AccountIcon name="close" /></button></form>
         </div>
-        <div className="mb-5 flex items-center gap-3 rounded-[13px] border border-mail-line bg-mail-muted-surface p-4">
-          <ProfileAvatar label={avatar} picture={profile.picture} className="size-10 text-sm" />
-          <div className="min-w-0"><p className="break-words text-sm font-bold">{displayName}</p><p className="mt-1 break-all text-xs text-mail-muted">{email}</p></div>
+        <div role="tablist" aria-label="Settings sections" className="mb-5 grid grid-cols-3 gap-1 rounded-xl bg-mail-muted-surface p-1"
+          onKeyDown={(event) => {
+            if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+            const index = SETTINGS_TABS.findIndex((entry) => entry.id === tab);
+            const next = SETTINGS_TABS[(index + (event.key === "ArrowRight" ? 1 : SETTINGS_TABS.length - 1)) % SETTINGS_TABS.length];
+            setTab(next.id);
+            document.getElementById(`${tabsId}-${next.id}-tab`)?.focus();
+          }}>
+          {SETTINGS_TABS.map((entry) => (
+            <button key={entry.id} id={`${tabsId}-${entry.id}-tab`} type="button" role="tab" aria-selected={tab === entry.id} aria-controls={`${tabsId}-${entry.id}`}
+              tabIndex={tab === entry.id ? 0 : -1} onClick={() => setTab(entry.id)}
+              className="h-9 rounded-lg border border-transparent px-1 text-[13px] font-semibold text-mail-secondary transition-colors hover:text-foreground aria-selected:border-mail-line aria-selected:bg-mail-surface aria-selected:text-mail-accent aria-selected:shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mail-accent">
+              {entry.label}
+            </button>
+          ))}
         </div>
-        <ThemePicker theme={theme} onChange={onThemeChange} />
-        <GoogleAccessSettings access={access} />
-        {/* Mounted while Settings is open, so it always shows what is stored now. */}
-        {settingsOpen && <><AiProviderSettings /><AboutYouForm key={aboutVersion} /><SummaryAnswers onDeletedAll={() => setAboutVersion((version) => version + 1)} /></>}
+
+        {/* Every tab stays mounted while Settings is open (hidden when not chosen), so switching
+            tabs keeps unsaved edits; the stored parts load when Settings opens, so they show what is stored now. */}
+        <div id={`${tabsId}-general`} role="tabpanel" aria-labelledby={`${tabsId}-general-tab`} hidden={tab !== "general"} className={PANEL}>
+          <div className="mb-5 flex items-center gap-3 rounded-[13px] border border-mail-line bg-mail-muted-surface p-4">
+            <ProfileAvatar label={avatar} picture={profile.picture} className="size-10 text-sm" />
+            <div className="min-w-0"><p className="break-words text-sm font-bold">{displayName}</p><p className="mt-1 break-all text-xs text-mail-muted">{email}</p></div>
+          </div>
+          <ThemePicker theme={theme} onChange={onThemeChange} />
+          <GoogleAccessSettings access={access} />
+        </div>
+        <div id={`${tabsId}-ai`} role="tabpanel" aria-labelledby={`${tabsId}-ai-tab`} hidden={tab !== "ai"} className={PANEL}>
+          {settingsOpen && <AiProviderSettings />}
+        </div>
+        <div id={`${tabsId}-personal`} role="tabpanel" aria-labelledby={`${tabsId}-personal-tab`} hidden={tab !== "personal"} className={PANEL}>
+          {settingsOpen && <><AboutYouForm key={aboutVersion} /><SummaryAnswers onDeletedAll={() => setAboutVersion((version) => version + 1)} /></>}
+        </div>
       </dialog>
     </>
   );

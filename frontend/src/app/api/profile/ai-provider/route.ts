@@ -4,7 +4,7 @@ import { createGoogleOAuthClient } from "@/lib/google";
 import { attachGmailSessionToUser, getGmailSessionWithUser } from "@/lib/gmail-session";
 import { deleteAiProvider, getAiProvider, saveAiProvider, setAiProviderActive, upsertUser } from "@/lib/mailflow-db";
 import { cleanApiKey, isAiProvider, issueStands, type AiConnection, type AiSettings } from "@/lib/ai-provider";
-import { aiModel, verifyApiKey } from "@/lib/llm";
+import { aiFallbackModels, aiModel, verifyApiKey } from "@/lib/llm";
 import { takeAiAllowance } from "@/lib/ai-limit";
 
 /**
@@ -45,7 +45,8 @@ const noStore = { headers: { "Cache-Control": "no-store" } };
 function settingsFor(stored: Awaited<ReturnType<typeof getAiProvider>>): AiSettings {
   const issue = stored && issueStands(stored.issue) ? stored.issue : null; // An issue whose time has passed is tried again, so not shown.
   const connection: AiConnection = stored ? { provider: stored.provider, keyHint: stored.keyHint, updatedAt: stored.updatedAt, active: stored.active, issue } : null;
-  return { connection, model: aiModel(stored?.active ? { provider: stored.provider, apiKey: stored.apiKey } : null) };
+  const choice = stored?.active ? { provider: stored.provider, apiKey: stored.apiKey } : null;
+  return { connection, model: aiModel(choice), fallbacks: aiFallbackModels(choice) };
 }
 
 export async function GET(request: NextRequest) {
@@ -72,7 +73,7 @@ export async function PUT(request: NextRequest) {
     if (check === "invalid") return NextResponse.json({ error: "key_rejected" }, { status: 400 });
     if (check === "unavailable") return NextResponse.json({ error: "provider_unavailable" }, { status: 503 });
     const updatedAt = await saveAiProvider(user.userId!, provider, apiKey);
-    const settings: AiSettings = { connection: { provider, keyHint: apiKey.slice(-4), updatedAt, active: true, issue: null }, model: aiModel({ provider, apiKey }) };
+    const settings: AiSettings = { connection: { provider, keyHint: apiKey.slice(-4), updatedAt, active: true, issue: null }, model: aiModel({ provider, apiKey }), fallbacks: aiFallbackModels({ provider, apiKey }) };
     return NextResponse.json(settings, noStore);
   } catch (error) { return failed("saved", error); }
 }
@@ -93,7 +94,7 @@ export async function DELETE(request: NextRequest) {
     const user = await currentUser(request, false);
     if (!user) return signedOut();
     if (user.userId !== null) await deleteAiProvider(user.userId);
-    const settings: AiSettings = { connection: null, model: aiModel(null) };
+    const settings: AiSettings = { connection: null, model: aiModel(null), fallbacks: aiFallbackModels(null) };
     return NextResponse.json(settings, noStore);
   } catch (error) { return failed("removed", error); }
 }

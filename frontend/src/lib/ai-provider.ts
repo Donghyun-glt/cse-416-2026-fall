@@ -114,8 +114,11 @@ export function cleanApiKey(provider: AiProvider, value: unknown): string | null
   return belongsElsewhere ? null : key;
 }
 
-/** What Settings shows: the connected service (or null) and the model MailFlow's AI runs on now. */
-export type AiSettings = { connection: AiConnection; model: string };
+/**
+ * What Settings shows: the connected service (or null), the model MailFlow's AI tries first now,
+ * and the models it moves on to, in order, when that one is busy or down.
+ */
+export type AiSettings = { connection: AiConnection; model: string; fallbacks?: string[] };
 
 const MODEL_NAMES: Record<string, string> = {
   "claude-haiku-5-5": "Claude Haiku 5.5", "claude-sonnet-5-5": "Claude Sonnet 5.5", "claude-opus-5-5": "Claude Opus 5.5",
