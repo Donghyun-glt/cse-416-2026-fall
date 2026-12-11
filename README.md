@@ -155,6 +155,10 @@ cp .env.example frontend/.env.local
 | `GEMINI_MODELS` | No | Comma-separated fallback chain, best first (e.g. `gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3.8-flash`). A model that answers 429 is skipped for a while and the request goes to the next one. Takes precedence over `GEMINI_MODEL`. |
 | `ANTHROPIC_MODEL` | No | Claude model for users who connect their own Claude API key in Settings (default `claude-sonnet-5-5`) |
 | `OPENAI_MODEL` | No | OpenAI model for users who connect their own ChatGPT API key in Settings (default `gpt-6.1-terra`) |
+| `ANTHROPIC_FALLBACK_MODEL` | No | Lighter Claude model tried on the user's own key when the main one is busy or down (default `claude-haiku-5-5`) |
+| `OPENAI_FALLBACK_MODEL` | No | Lighter OpenAI model tried on the user's own key when the main one is busy or down (default `gpt-6-luna`) |
+| `GEMINI_USER_MODEL` | No | Gemini model for users who connect their own Gemini API key in Settings (default `gemini-3.8-flash`) |
+| `GEMINI_USER_FALLBACK_MODEL` | No | Lighter Gemini model tried on the user's own key when the main one is busy or down (default `gemini-3.5-flash-lite`) |
 | `DATABASE_POOL_MAX` | No | Connection-pool limit (default 5) |
 
 Generate a `SESSION_SECRET` on any system with:

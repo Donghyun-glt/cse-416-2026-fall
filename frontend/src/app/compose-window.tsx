@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { draftTextToHtml } from "@/lib/compose-draft";
 import { fetchWithRetry } from "@/lib/retry-fetch";
+import { noteAiError } from "@/lib/ai-issue-events";
 import { primaryButton } from "./ui";
 import { GIcon, MAX_ATTACHMENT_BYTES, ToolbarButton, formatBytes } from "./mail-detail";
 import { COMPOSER_FONTS, EDITOR_CONTENT_CLASS, FormatToolbar } from "./format-toolbar";
@@ -135,6 +136,7 @@ export function ComposeWindow({ initial, onClose, onSent, closeRequest = 0, send
         signal,
       }, { attempts: AI_ATTEMPTS, maxWaitSeconds: AI_MAX_WAIT_SECONDS, onRetry });
       const data = await response.json().catch(() => ({})) as { subject?: string; body?: string; error?: string };
+      if (!response.ok || !data.body) noteAiError(data.error);
       if (!response.ok || !data.body) throw new Error(aiWriteErrors[data.error ?? ""] ?? "AI could not write a draft. Try again.");
       if (data.subject) setSubject(data.subject);
       if (editorRef.current) editorRef.current.innerHTML = draftTextToHtml(data.body);

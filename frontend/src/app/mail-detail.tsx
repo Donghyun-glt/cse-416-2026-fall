@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { Priority } from "@/lib/mail-priority";
+import { noteAiError } from "@/lib/ai-issue-events";
 import type { GmailAttachment } from "@/lib/gmail-message";
 import type { ReplyLength, ReplyTone } from "@/lib/reply-draft";
 import { CalendarSuggestions } from "./calendar-suggestions";
@@ -90,8 +91,8 @@ function looksAutomated(from: string, unsubscribeUrl: string) {
 const aiErrorMessage: Record<string, string> = {
   ai_not_configured: "AI drafting is not configured on this server (GEMINI_API_KEY missing).",
   ai_rate_limited: "AI is busy right now. Wait a few seconds and try again.",
-  ai_user_limit: "You’ve reached MailFlow’s AI limit for now. Try again in a few minutes.",
-  ai_provider_account: "Your connected AI service refused the request. Check the API key or its credit in Settings.",
+  ai_user_limit: "You’ve reached MailFlow’s AI limit for now. Try again later.",
+  ai_provider_account: "Your connected AI service refused the request. Check the API key or its credit, or switch to Built-in AI in Settings.",
   ai_unavailable: "AI is overloaded right now (Gemini is turning requests away). Try again in a minute.",
   gmail_fetch_failed: "Could not load the original message for the AI draft.",
 };
@@ -779,6 +780,7 @@ export function MailDetail({ message, myEmail, deleting, error, position, total,
         signal,
       }, { attempts: AI_ATTEMPTS, maxWaitSeconds: AI_MAX_WAIT_SECONDS, onRetry });
       const data = await response.json().catch(() => ({})) as { draft?: string; error?: string };
+      if (!response.ok || !data.draft) noteAiError(data.error);
       if (!response.ok || !data.draft) throw new Error(aiWriteErrors[data.error ?? ""] ?? "AI could not write a reply. Try again.");
       if (composerRef.current) composerRef.current.innerHTML = draftTextToHtml(data.draft);
       syncComposer();
@@ -989,6 +991,7 @@ export function MailDetail({ message, myEmail, deleting, error, position, total,
     });
     const result = await response.json().catch(() => ({})) as { draft?: string; cached?: boolean; error?: string; detail?: string };
     if (!response.ok || !result.draft) {
+      noteAiError(result.error);
       const known = aiErrorMessage[result.error ?? ""];
       throw new Error(known ?? `AI draft could not be generated${result.error ? ` (${result.error})` : ""}${result.detail ? `: ${result.detail}` : ""}.`);
     }

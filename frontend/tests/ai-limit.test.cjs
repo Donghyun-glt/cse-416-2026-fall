@@ -47,7 +47,24 @@ test("each user and each kind of request has its own count", async () => {
 test("normal use stays well inside the limits: a busy first visit analyses 120 emails", async () => {
   const { AI_LIMITS } = loadLimit(async () => ({ count: 1, remainingSeconds: 1 }));
   assert.ok(AI_LIMITS.analysis.limit >= 120);
+  assert.ok(AI_LIMITS.analysis.perDay >= 20 * 120, "a day's cap allows many full-inbox visits");
+  assert.ok(AI_LIMITS.draft.perDay >= 500);
   assert.ok(AI_LIMITS.verify.limit <= 10, "too few key checks to test a list of stolen keys");
+  assert.equal(AI_LIMITS.verify.perDay, null);
+});
+
+test("analysis and drafts are also capped per day, and the wait is until that cap starts over", async () => {
+  const calls = [];
+  const count = async (userId, bucket, windowSeconds) => {
+    calls.push({ bucket, windowSeconds });
+    return bucket.endsWith(":day") ? { count: 100000, remainingSeconds: 3600 } : { count: 1, remainingSeconds: 30 };
+  };
+  const { takeAiAllowance } = loadLimit(count);
+  same(await takeAiAllowance(7, "draft"), { allowed: false, retryAfterSeconds: 3600 });
+  same(calls, [{ bucket: "draft", windowSeconds: 300 }, { bucket: "draft:day", windowSeconds: 86400 }]);
+  calls.length = 0;
+  await takeAiAllowance(7, "verify");
+  same(calls, [{ bucket: "verify", windowSeconds: 600 }], "key checks have no day cap");
 });
 
 test("a user not linked to an account yet is not counted, and a failing counter never switches the AI off", async () => {

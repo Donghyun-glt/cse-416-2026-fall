@@ -5,7 +5,7 @@
 import { classifyPriorityWithReason, type Priority } from "@/lib/mail-priority";
 import { EMPTY_ABOUT, parseUserAbout, type UserAbout } from "@/lib/user-about";
 import { summarySection, deviceDay } from "@/lib/summary-sections";
-import { cleanApiKey, isAiProvider, keyHint, type AiConnection } from "@/lib/ai-provider";
+import { AI_PROVIDER_INFO, cleanApiKey, isAiProvider, keyHint, type AiConnection } from "@/lib/ai-provider";
 import type { Mail, MailTodo, SavedDraft } from "../mail-detail";
 import type { ComposeDraft } from "../compose-window";
 import { DEMO_USER, ME, buildMailbox, calendarSeed, type DemoAnalysis, type DemoMessage } from "./demo-data";
@@ -301,15 +301,22 @@ async function handle(url: URL, init: RequestInit): Promise<Response> {
   if (path === "/api/profile/ai-provider") {
     // The demo keeps the choice for this tab only; a key is never checked with or sent to the service.
     // The demo cannot read the server's model settings, so it shows the defaults.
-    const model = () => s.aiConnection?.provider === "anthropic" ? "claude-sonnet-5-5" : s.aiConnection?.provider === "openai" ? "gpt-6.1-terra" : "gemini-3.5-flash-lite";
+    const model = () => s.aiConnection?.active ? AI_PROVIDER_INFO[s.aiConnection.provider].model : "gemini-3.5-flash-lite";
     if (method === "GET") return json({ connection: s.aiConnection, model: model() });
     if (method === "DELETE") { s.aiConnection = null; return json({ connection: null, model: model() }); }
+    if (method === "PATCH") {
+      const active = body.json?.active;
+      if (typeof active !== "boolean") return json({ error: "invalid_mode" }, 400);
+      if (!s.aiConnection) return json({ error: "no_key" }, 409);
+      s.aiConnection = { ...s.aiConnection, active };
+      return json({ connection: s.aiConnection, model: model() });
+    }
     const provider = body.json?.provider;
     if (!isAiProvider(provider)) return json({ error: "invalid_provider" }, 400);
     const apiKey = cleanApiKey(provider, body.json?.apiKey);
     if (!apiKey) return json({ error: "invalid_key_format" }, 400);
     await thinking(500, 900, signal);
-    s.aiConnection = { provider, keyHint: keyHint(apiKey), updatedAt: new Date().toISOString() };
+    s.aiConnection = { provider, keyHint: keyHint(apiKey), updatedAt: new Date().toISOString(), active: true, issue: null };
     return json({ connection: s.aiConnection, model: model() });
   }
   if (path === "/api/profile/answers") {

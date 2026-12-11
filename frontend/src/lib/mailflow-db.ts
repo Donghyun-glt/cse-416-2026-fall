@@ -3,7 +3,7 @@ import { query, withTransaction } from "./postgres";
 import { ABOUT_FIELDS, roleText, type UserAbout } from "./user-about";
 import type { SummaryAnswer, TodoTriage } from "./summary-todo";
 import { lookupToken, open, openJson, seal, sealJson } from "./data-vault";
-import { isAiProvider, keyHint, type AiProvider } from "./ai-provider";
+import { isAiIssueKind, isAiProvider, keyHint, type AiIssue, type AiIssueKind, type AiProvider } from "./ai-provider";
 
 // Content columns (drafts, AI readings, edited event details, About-you answers, task
 // text) are encrypted per user before they reach the database; see data-vault.ts.
@@ -428,25 +428,56 @@ export async function deleteUserAbout(userId: number) {
   await query("DELETE FROM user_about WHERE user_id = $1", [userId]);
 }
 
-/** The AI service the user connected in Settings, with its decrypted key, or null for MailFlow's built-in models. */
-export async function getAiProvider(userId: number): Promise<{ provider: AiProvider; apiKey: string; keyHint: string; updatedAt: string } | null> {
-  const result = await query<{ provider: string; api_key: string; key_hint: string; updated_at: Date }>(
-    "SELECT provider, api_key, key_hint, updated_at FROM user_ai_provider WHERE user_id = $1", [userId]);
+/**
+ * The AI service the user connected in Settings, with its decrypted key, or null when none is stored.
+ * `active` says whether AI requests use it now (false: the built-in models, key kept for later).
+ */
+export async function getAiProvider(userId: number): Promise<{ provider: AiProvider; apiKey: string; keyHint: string; updatedAt: string; active: boolean; issue: AiIssue | null } | null> {
+  const result = await query<{ provider: string; api_key: string; key_hint: string; updated_at: Date; use_own_key: boolean; issue: string | null; issue_until: Date | null }>(
+    "SELECT provider, api_key, key_hint, updated_at, use_own_key, issue, issue_until FROM user_ai_provider WHERE user_id = $1", [userId]);
   const row = result.rows[0];
+  // A provider MailFlow no longer offers reads as no connection.
   if (!row || !isAiProvider(row.provider)) return null;
   const apiKey = open(userId, "user_ai_provider.api_key", row.api_key);
-  return apiKey ? { provider: row.provider, apiKey, keyHint: row.key_hint, updatedAt: row.updated_at.toISOString() } : null;
+  const issue = isAiIssueKind(row.issue) ? { kind: row.issue, until: row.issue_until?.toISOString() ?? null } : null;
+  return apiKey ? { provider: row.provider, apiKey, keyHint: row.key_hint, updatedAt: row.updated_at.toISOString(), active: row.use_own_key, issue } : null;
 }
 
-/** Connects (or replaces) the user's AI service. Only the Settings route calls this, with a key that was just verified. */
+/**
+ * Connects the user's AI service and switches MailFlow's AI to it. One key per user: connecting
+ * another service replaces the stored key. Only the Settings route calls this, with a key that was just verified.
+ */
 export async function saveAiProvider(userId: number, provider: AiProvider, apiKey: string) {
   const result = await query<{ updated_at: Date }>(`
-    INSERT INTO user_ai_provider (user_id, provider, api_key, key_hint, updated_at)
-    VALUES ($1, $2, $3, $4, NOW())
-    ON CONFLICT (user_id) DO UPDATE SET provider = EXCLUDED.provider, api_key = EXCLUDED.api_key, key_hint = EXCLUDED.key_hint, updated_at = NOW()
+    INSERT INTO user_ai_provider (user_id, provider, api_key, key_hint, use_own_key, issue, issue_until, updated_at)
+    VALUES ($1, $2, $3, $4, TRUE, NULL, NULL, NOW())
+    ON CONFLICT (user_id) DO UPDATE SET provider = EXCLUDED.provider, api_key = EXCLUDED.api_key, key_hint = EXCLUDED.key_hint,
+      use_own_key = TRUE, issue = NULL, issue_until = NULL, updated_at = NOW()
     RETURNING updated_at
   `, [userId, provider, seal(userId, "user_ai_provider.api_key", apiKey), keyHint(apiKey)]);
   return result.rows[0].updated_at.toISOString();
+}
+
+/**
+ * Switches between the stored key (true) and the built-in models (false). Switching to the key
+ * clears its recorded issue, so the next request tries it again. False when no key is stored.
+ */
+export async function setAiProviderActive(userId: number, active: boolean) {
+  const result = await query(`
+    UPDATE user_ai_provider SET use_own_key = $2,
+      issue = CASE WHEN $2 THEN NULL ELSE issue END, issue_until = CASE WHEN $2 THEN NULL ELSE issue_until END
+    WHERE user_id = $1`, [userId, active]);
+  return (result.rowCount ?? 0) > 0;
+}
+
+/** Records what stopped the key (see 015_ai_provider_issue.sql); `until` null = until the user changes it. */
+export async function recordAiProviderIssue(userId: number, kind: AiIssueKind, until: Date | null) {
+  await query("UPDATE user_ai_provider SET issue = $2, issue_until = $3 WHERE user_id = $1", [userId, kind, until]);
+}
+
+/** The key worked again: forget its issue. */
+export async function clearAiProviderIssue(userId: number) {
+  await query("UPDATE user_ai_provider SET issue = NULL, issue_until = NULL WHERE user_id = $1 AND issue IS NOT NULL", [userId]);
 }
 
 export async function deleteAiProvider(userId: number) {

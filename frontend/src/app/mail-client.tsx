@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Reac
 import { GOOGLE_REAUTH_ATTEMPT_KEY } from "@/lib/google-login";
 import { MAIL_THEME_COOKIE, type MailTheme } from "@/lib/mail-theme";
 import { AccountMenu } from "./account-menu";
+import { AiIssueBanner } from "./ai-issue-banner";
 import type { GoogleAccess } from "@/lib/google";
 import { ActionRail, viewIcons, type MailView } from "./action-rail";
 import { MobileTabBar } from "./mobile-tab-bar";
@@ -948,6 +949,7 @@ export function MailClient({ initialConnected, initialTheme, loginError, missedS
       {/* Bottom padding keeps the last row clear of the dock (phones: the tab bar and the compose button). */}
       <div className="px-[clamp(14px,5vw,80px)] pb-24 pt-[26px] max-sm:pb-[calc(150px+env(safe-area-inset-bottom))] max-sm:pt-4 sm:pb-[120px]">
         {missed.length > 0 && <MissedAccess services={missed} onDismiss={() => setMissed([])} />}
+        <AiIssueBanner />
         {gmailOff && view !== "calendar" ? <GmailOff calendar={access?.calendar ?? false} onOpenCalendar={() => changeView("calendar")} /> : selectedMail ? (
           <MailDetail
             key={selectedMail.id}

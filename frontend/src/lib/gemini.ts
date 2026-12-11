@@ -159,6 +159,14 @@ function timedOut() {
   return new GeminiError("Gemini did not answer in time (it is probably overloaded).", 504, "request_failed", true);
 }
 
+/**
+ * One request on a key and model the caller chooses: a user's own Gemini key (llm.ts). It skips the
+ * built-in model list and its cooldowns, which belong to MailFlow's shared free-tier key.
+ */
+export function generateWithKey(apiKey: string, model: string, prompt: string, options: GenerateOptions = {}): Promise<string> {
+  return attempt(apiKey, model, prompt, options);
+}
+
 /** One request, ended early by attemptTimeoutMs; running out of time counts as a temporary failure. */
 async function attempt(apiKey: string, model: string, prompt: string, options: GenerateOptions): Promise<string> {
   const signals = [options.signal, options.attemptTimeoutMs ? AbortSignal.timeout(options.attemptTimeoutMs) : undefined].filter((signal): signal is AbortSignal => Boolean(signal));
