@@ -15,8 +15,8 @@ function loadTypeScript(relativePath, requireFn) {
   return exports;
 }
 
-function loadRoutes(sent, drafts = []) {
-  const original = {
+function loadRoutes(sent, drafts = [], overrides = {}) {
+  const original = overrides.original ?? {
     id: "m1",
     threadId: "t1",
     snippet: "Original snippet",
@@ -36,6 +36,7 @@ function loadRoutes(sent, drafts = []) {
       getProfile: async () => ({ data: { emailAddress: "me@example.com" } }),
       messages: {
         get: async () => ({ data: original }),
+        attachments: { get: async ({ id }) => ({ data: { data: Buffer.from(`file ${id}`).toString("base64url") } }) },
         send: async (request) => { sent.push(request); return { data: {} }; },
       },
       drafts: {
@@ -51,6 +52,7 @@ function loadRoutes(sent, drafts = []) {
   };
   const outgoingMail = loadTypeScript("src/lib/outgoing-mail.ts", (name) => {
     if (name === "node:crypto") return require("node:crypto");
+    if (name === "./reply-recipients") return loadTypeScript("src/lib/reply-recipients.ts", () => { throw new Error("no imports"); });
     throw new Error(`Unexpected import: ${name}`);
   });
   const requireFn = (name) => {
@@ -243,4 +245,113 @@ test("a draft deleted elsewhere is recreated, and sending removes the saved draf
   const discarded = await routes.draft.DELETE(draftRequest(null, "DELETE", "?draftId=d1"));
   assert.equal(discarded.status, 200);
   assert.equal((await discarded.json()).discarded, true);
+});
+
+const b64 = (value) => Buffer.from(value, "utf8").toString("base64url");
+const sendForm = (fields) => {
+  const form = new FormData();
+  for (const [key, value] of Object.entries(fields)) form.set(key, value);
+  return new nextServer.NextRequest("https://mailflow.test/api/gmail/messages/m1/send", { method: "POST", headers: { cookie: "gmail_session=valid" }, body: form });
+};
+// A school notice the way many arrive: HTML only (no plain-text version), an inline logo by Content-ID, and a PDF.
+const htmlOnlyNotice = {
+  id: "m1", threadId: "t1", snippet: "Short snippet only",
+  payload: {
+    mimeType: "multipart/mixed",
+    headers: [
+      { name: "Subject", value: "Work Study Program" }, { name: "From", value: "WSP <wsp@school.example>" },
+      { name: "To", value: "students@school.example" }, { name: "Date", value: "Wed, 9 Dec 2026 10:00:00 +0900" }, { name: "Message-ID", value: "<n1@school.example>" },
+    ],
+    parts: [
+      { mimeType: "multipart/related", parts: [
+        { mimeType: "text/html", body: { data: b64('<html><head><style>p{color:red}</style></head><body><p>Apply by <b>Dec 13</b>.</p><img src="cid:logo1"><script>alert(1)</script><a href="javascript:x()" onclick="y()">link</a></body></html>') } },
+        { mimeType: "image/png", filename: "logo.png", headers: [{ name: "Content-ID", value: "<logo1>" }, { name: "Content-Disposition", value: "inline" }], body: { attachmentId: "img" } },
+      ] },
+      { mimeType: "application/pdf", filename: "guide.pdf", headers: [{ name: "Content-Disposition", value: "attachment" }], body: { attachmentId: "pdf" } },
+    ],
+  },
+};
+
+test("a forward of an HTML-only message carries its whole content, its inline image and its file", async () => {
+  const sent = [];
+  const response = await loadRoutes(sent, [], { original: htmlOnlyNotice }).send.POST(sendForm({ action: "forward", to: "friend@example.com", body: "" }), context);
+  assert.equal(response.status, 200, "a forward needs no note of its own");
+  const raw = decodeRaw(sent);
+  assert.match(raw, /Content-Type: multipart\/related/);
+  assert.match(raw, /Content-ID: <logo1>/);
+  assert.equal((raw.match(/filename\*=UTF-8''logo\.png/g) ?? []).length, 1, "the inline image is not attached a second time");
+  assert.match(raw, /filename\*=UTF-8''guide\.pdf/);
+  const [text, html] = decodedParts(raw);
+  assert.match(text, /^---------- Forwarded message ---------/);
+  assert.match(text, /Apply by Dec 13\./, "the text comes from the HTML, not the snippet");
+  assert.doesNotMatch(text, /Short snippet only/);
+  assert.match(html, /Apply by <b>Dec 13<\/b>/);
+  assert.match(html, /src="cid:logo1"/);
+  assert.doesNotMatch(html, /<script|onclick|javascript:/);
+});
+
+test("a mistyped forward address is reported instead of dropped", async () => {
+  const sent = [];
+  const response = await loadRoutes(sent).send.POST(sendForm({ action: "forward", to: "ok@example.com, not-an-address", body: "FYI" }), context);
+  assert.equal(response.status, 400);
+  const result = await response.json();
+  assert.equal(result.error, "invalid_recipient");
+  assert.deepEqual(result.invalid, ["not-an-address"]);
+  assert.equal(sent.length, 0);
+});
+
+test("replying to a message the user sent goes to its recipients, not back to the user", async () => {
+  const mine = { id: "m1", threadId: "t1", snippet: "", payload: { mimeType: "text/plain", headers: [
+    { name: "Subject", value: "Plan" }, { name: "From", value: "Me <me@example.com>" }, { name: "To", value: "Ann <ann@example.com>, me@example.com" },
+    { name: "Cc", value: "bo@example.com" }, { name: "Date", value: "Mon, 9 Nov 2026 10:00:00 +0900" }, { name: "Message-ID", value: "<p@example.com>" },
+  ], body: { data: b64("Our plan") } } };
+  const sent = [];
+  const routes = loadRoutes(sent, [], { original: mine });
+  assert.equal((await routes.send.POST(sendForm({ action: "reply", body: "Update" }), context)).status, 200);
+  assert.match(decodeRaw(sent), /^To: ann@example\.com\r\n/);
+  assert.doesNotMatch(decodeRaw(sent), /^Cc:/m);
+  sent.length = 0;
+  assert.equal((await routes.send.POST(sendForm({ action: "replyAll", body: "Update" }), context)).status, 200);
+  assert.match(decodeRaw(sent), /^To: ann@example\.com\r\nCc: bo@example\.com\r\n/);
+});
+
+test("reply all to someone else's message keeps everyone but the user, once each, To in To and Cc in Cc (as Gmail)", async () => {
+  const thread = { id: "m1", threadId: "t1", snippet: "", payload: { mimeType: "text/plain", headers: [
+    { name: "Subject", value: "Team" }, { name: "From", value: "Alex <alex@example.com>" }, { name: "To", value: "me@example.com, Ann <ann@example.com>" },
+    { name: "Cc", value: "\"Bo, B.\" <bo@example.com>, alex@example.com, ANN@example.com" }, { name: "Date", value: "Mon, 9 Nov 2026 10:00:00 +0900" }, { name: "Message-ID", value: "<q@example.com>" },
+  ], body: { data: b64("Hi team") } } };
+  const sent = [];
+  assert.equal((await loadRoutes(sent, [], { original: thread }).send.POST(sendForm({ action: "replyAll", body: "Sure" }), context)).status, 200);
+  assert.match(decodeRaw(sent), /^To: alex@example\.com, ann@example\.com\r\nCc: bo@example\.com\r\n/);
+});
+
+test("the recipients the user edited are the ones used, with Bcc, and a mistyped one is reported", async () => {
+  const sent = [];
+  const routes = loadRoutes(sent);
+  assert.equal((await routes.send.POST(sendForm({ action: "replyAll", to: "alex@example.com", cc: "", bcc: "boss@example.com", body: "Done" }), context)).status, 200);
+  const raw = decodeRaw(sent);
+  assert.match(raw, /^To: alex@example\.com\r\nBcc: boss@example\.com\r\n/, "an emptied Cc stays empty; Gmail delivers Bcc without showing it");
+  const bad = await routes.send.POST(sendForm({ action: "reply", to: "alex@example", body: "Hi" }), context);
+  assert.equal(bad.status, 400);
+  assert.equal((await bad.json()).error, "invalid_recipient");
+  const none = await routes.send.POST(sendForm({ action: "reply", to: "", body: "Hi" }), context);
+  assert.equal((await none.json()).error, "recipient_missing");
+});
+
+test("a reply draft keeps its recipient fields as typed, mistakes included", async () => {
+  const sent = [];
+  const drafts = [];
+  const routes = loadRoutes(sent, drafts);
+  assert.equal((await routes.draft.POST(draftRequest({ action: "reply", to: "alex@example.com, typo@", cc: "ann@example.com", body: "Later" }), context)).status, 200);
+  const raw = Buffer.from(drafts[0][1].requestBody.message.raw, "base64url").toString("utf8");
+  assert.match(raw, /^To: alex@example\.com\r$/m);
+  const content = routes.outgoingMail.readDraftContent({ payload: { mimeType: "text/plain", headers: raw.split("\r\n\r\n")[0].split("\r\n").map((line) => { const at = line.indexOf(":"); return { name: line.slice(0, at), value: line.slice(at + 1).trim() }; }), body: { data: Buffer.from("Later").toString("base64url") } } });
+  assert.equal(content.to, "alex@example.com, typo@");
+  assert.equal(content.cc, "ann@example.com");
+});
+
+test("the quote says when the original was written the way Gmail does, in the sender's time", async () => {
+  const sent = [];
+  await loadRoutes(sent).send.POST(sendForm({ action: "reply", body: "Thanks" }), context);
+  assert.match(decodedParts(decodeRaw(sent))[0], /On Mon, Nov 9, 2026 at 10:00 AM Alex <alex@example\.com> wrote:/);
 });

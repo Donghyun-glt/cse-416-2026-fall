@@ -7,7 +7,7 @@ const vm = require("node:vm");
 const ts = require("typescript");
 
 const exported = {};
-vm.runInNewContext(ts.transpileModule(readFileSync(resolve(__dirname, "../src/lib/outgoing-mail.ts"), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText, { exports: exported, Buffer, require });
+vm.runInNewContext(ts.transpileModule(readFileSync(resolve(__dirname, "../src/lib/outgoing-mail.ts"), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText, { exports: exported, Buffer, require: (name) => name === "./reply-recipients" ? {} : require(name) });
 const { buildNewMessage, readNewDraft } = exported;
 const decode = (raw) => Buffer.from(raw, "base64url").toString("utf8");
 const part = (mime, type) => Buffer.from(mime.split(`Content-Type: text/${type}; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n`)[1].split("\r\n--")[0].replace(/\r\n/g, ""), "base64").toString("utf8");

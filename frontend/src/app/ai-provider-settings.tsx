@@ -4,17 +4,19 @@ import { useEffect, useId, useState } from "react";
 import { AI_PROVIDERS, AI_PROVIDER_INFO, aiIssueWarning, modelName, type AiConnection, type AiProvider, type AiSettings } from "@/lib/ai-provider";
 import { announceAiSettingsChange } from "@/lib/ai-issue-events";
 
-// Each service in its own colours: Claude's coral, ChatGPT's black, Gemini's blue.
+// Each service in its own colours: Claude's coral, ChatGPT's black, Gemini's deep navy (darker than
+// the bright blue in the Gemini mark, so the mark stays visible on it).
 const BUTTON: Record<AiProvider, string> = {
   anthropic: "bg-[#d97757] text-white hover:bg-[#c4643f] focus-visible:ring-[#d97757]/40",
   openai: "bg-[#0d0d0d] text-white hover:bg-[#2a2a2a] focus-visible:ring-white/40 dark:ring-1 dark:ring-white/20",
-  google: "bg-[#1a73e8] text-white hover:bg-[#1765cc] focus-visible:ring-[#1a73e8]/40",
+  google: "bg-[#0e1a40] text-white hover:bg-[#18275a] focus-visible:ring-[#4c8df6]/40 dark:ring-1 dark:ring-white/20",
 };
 
 function Logo({ provider }: { provider: AiProvider }) {
   const [missing, setMissing] = useState(false);
   if (missing) return null;
-  // Official marks go in public/brand/ (claude.svg, a white chatgpt.svg for the black button, gemini.svg).
+  // Official marks go in public/brand/ (claude.svg, a white chatgpt.svg for the black button, and gemini.png,
+// a 72 px copy of Google_Gemini_icon_2025.svg.webp so the button does not load the 960 px original).
   // eslint-disable-next-line @next/next/no-img-element -- A small static SVG; next/image adds nothing here.
   return <img src={AI_PROVIDER_INFO[provider].logo} alt="" width={18} height={18} className="h-[18px] w-[18px] shrink-0" onError={() => setMissing(true)} />;
 }

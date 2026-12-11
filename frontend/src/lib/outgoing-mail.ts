@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { gmail_v1 } from "googleapis";
+import { replyRecipients } from "./reply-recipients";
 
 // Everything needed to turn what the composer submits into a MIME message.
 // Shared by the send route and the draft route so a saved draft is exactly
@@ -44,12 +45,19 @@ function emailAddress(value: string) {
   return match?.[1] ?? match?.[2] ?? "";
 }
 
-function forwardAddresses(value: string) {
-  const addresses = cleanHeader(value)
-    .split(",")
-    .map((address) => emailAddress(address))
-    .filter(Boolean);
-  return addresses.length > 0 ? addresses.join(", ") : "";
+/**
+ * The original's Date header the way Gmail writes it above a quote ("Wed, Dec 9, 2026 at 10:00 AM"),
+ * in the sender's own time zone (the header's offset); the header as it is if it cannot be read.
+ */
+function quoteDate(value: string) {
+  const time = Date.parse(value);
+  if (!Number.isFinite(time)) return cleanHeader(value);
+  const offset = value.match(/([+-])(\d{2})(\d{2})\s*(?:\([^)]*\))?\s*$/);
+  const minutes = offset ? (offset[1] === "-" ? -1 : 1) * (Number(offset[2]) * 60 + Number(offset[3])) : 0;
+  const local = new Date(time + minutes * 60_000);
+  const day = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric", year: "numeric" }).format(local);
+  const clock = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", hour: "numeric", minute: "2-digit" }).format(local);
+  return `${day} at ${clock}`;
 }
 
 function prefixedSubject(subject: string, prefix: "Re:" | "Fwd:") {
@@ -116,7 +124,7 @@ function mimeBoundary() {
   return `mailflow_${randomBytes(16).toString("hex")}`;
 }
 
-function multipart(subtype: "alternative" | "mixed", parts: MimePart[]): MimePart {
+function multipart(subtype: "alternative" | "mixed" | "related", parts: MimePart[]): MimePart {
   const boundary = mimeBoundary();
   const lines: string[] = [];
   for (const part of parts) lines.push(`--${boundary}`, ...part.headers, "", part.body);
@@ -126,6 +134,18 @@ function multipart(subtype: "alternative" | "mixed", parts: MimePart[]): MimePar
 
 function textPart(subtype: "plain" | "html", value: string): MimePart {
   return { headers: [`Content-Type: text/${subtype}; charset=UTF-8`, "Content-Transfer-Encoding: base64"], body: base64Lines(value) };
+}
+
+/** An image the quoted original shows inline (<img src="cid:…">), carried with its Content-ID so it still shows. */
+type InlineImage = OutgoingAttachment & { contentId: string };
+
+function inlinePart(image: InlineImage): MimePart {
+  const mimeType = /^[\w.+-]+\/[\w.+-]+$/.test(image.mimeType) ? image.mimeType : "application/octet-stream";
+  const filename = encodeURIComponent(cleanHeader(image.filename).replace(/["\\]/g, "_") || "image");
+  return {
+    headers: [`Content-Type: ${mimeType}; name*=UTF-8''${filename}`, "Content-Transfer-Encoding: base64", `Content-ID: <${cleanHeader(image.contentId)}>`, `Content-Disposition: inline; filename*=UTF-8''${filename}`],
+    body: base64Lines(image.data),
+  };
 }
 
 function attachmentPart(attachment: OutgoingAttachment): MimePart {
@@ -147,9 +167,13 @@ function attachmentPart(attachment: OutgoingAttachment): MimePart {
  * the body (multipart/alternative) when there is formatting, wrapped in
  * multipart/mixed when there are attachments.
  */
-function rawMessage(headers: Record<string, string>, content: { text: string; html?: string }, attachments: OutgoingAttachment[] = []) {
-  const bodyPart = content.html
-    ? multipart("alternative", [textPart("plain", content.text), textPart("html", content.html)])
+function rawMessage(headers: Record<string, string>, content: { text: string; html?: string }, attachments: OutgoingAttachment[] = [], inline: InlineImage[] = []) {
+  // Images the HTML shows inline travel next to it (multipart/related), as Gmail sends them.
+  const htmlPart = content.html && inline.length > 0
+    ? multipart("related", [textPart("html", content.html), ...inline.map(inlinePart)])
+    : content.html ? textPart("html", content.html) : null;
+  const bodyPart = htmlPart
+    ? multipart("alternative", [textPart("plain", content.text), htmlPart])
     : textPart("plain", content.text);
   const root = attachments.length > 0 ? multipart("mixed", [bodyPart, ...attachments.map(attachmentPart)]) : bodyPart;
   const lines = Object.entries(headers)
@@ -162,6 +186,9 @@ function rawMessage(headers: Record<string, string>, content: { text: string; ht
 export const DRAFT_SOURCE_HEADER = "X-MailFlow-Source";
 export const DRAFT_ACTION_HEADER = "X-MailFlow-Action";
 export const COMPOSE_DRAFT_HEADER = "X-MailFlow-Compose";
+// A reply or forward draft keeps its recipient fields exactly as typed (mistakes included) in these,
+// so the composer can show them again; the real To/Cc/Bcc get only the valid addresses.
+const TYPED_HEADER = "X-MailFlow-Typed";
 const QUOTE_START = '<br><div class="gmail_quote">';
 const BODY_OPEN = '<div dir="ltr">';
 
@@ -175,7 +202,40 @@ function bodyOf(part: gmail_v1.Schema$MessagePart | undefined, mimeType: string)
   return null;
 }
 
-export type DraftContent = { action: "reply" | "replyAll" | "forward"; to: string; html: string; text: string; madeByMailFlow: boolean };
+/** The original message's HTML made safe to quote: its <body> only, without scripts, frames, forms or event handlers. Images and styles stay, as in Gmail's quote. */
+function quotableHtml(value: string) {
+  const body = value.match(/<body\b[^>]*>([\s\S]*)<\/body>/i)?.[1] ?? value;
+  return body
+    .slice(0, 500_000)
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<(script|iframe|object|embed|form|template|noscript)\b[\s\S]*?<\/\1\s*>/gi, "")
+    .replace(/<\/?(?:script|iframe|object|embed|form|template|noscript|link|meta|base|input|button|textarea|select)\b[^>]*>/gi, "")
+    .replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+    .replace(/\s+(?:href|src|action|formaction|xlink:href)\s*=\s*(?:"\s*(?:javascript|vbscript):[^"]*"|'\s*(?:javascript|vbscript):[^']*'|(?:javascript|vbscript):[^\s>]+)/gi, "");
+}
+
+/** Readable text from an HTML-only message, for the plain-text quote (instead of Gmail's 200-character snippet). */
+function htmlToText(value: string) {
+  return (value.match(/<body\b[^>]*>([\s\S]*)<\/body>/i)?.[1] ?? value)
+    .replace(/<(script|style|head|title)\b[\s\S]*?<\/\1\s*>/gi, "")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(?:p|div|tr|li|h[1-6]|table|blockquote)\s*>/gi, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/gi, " ").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">").replace(/&quot;/gi, '"').replace(/&#39;/gi, "'").replace(/&amp;/gi, "&")
+    .replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+/** Parts the original shows inline by Content-ID (<img src="cid:…">), with their ids. */
+function inlineImageParts(part: gmail_v1.Schema$MessagePart | undefined, html: string, result: { part: gmail_v1.Schema$MessagePart; contentId: string }[] = []) {
+  if (!part) return result;
+  const headers = new Map((part.headers ?? []).map((header) => [header.name?.toLowerCase() ?? "", header.value ?? ""]));
+  const contentId = (headers.get("content-id") ?? "").replace(/^<|>$/g, "").trim();
+  if (contentId && (part.body?.attachmentId || part.body?.data) && html.includes(`cid:${contentId}`)) result.push({ part, contentId });
+  for (const child of part.parts ?? []) inlineImageParts(child, html, result);
+  return result;
+}
+
+export type DraftContent = { action: "reply" | "replyAll" | "forward"; to: string; cc: string; bcc: string; html: string; text: string; madeByMailFlow: boolean };
 
 /**
  * Recovers what the user wrote from a saved draft, leaving out the quoted
@@ -206,7 +266,8 @@ export function readDraftContent(message: gmail_v1.Schema$Message): DraftContent
   } else {
     html = textToHtml(text);
   }
-  return { action, to: action === "forward" ? cleanHeader(headers.get("to") ?? "") : "", html, text: text || html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(), madeByMailFlow };
+  const field = (name: string) => cleanHeader(decodedHeader(headers.get(`${TYPED_HEADER}-${name}`.toLowerCase()) || headers.get(name.toLowerCase()) || ""));
+  return { action, to: field("To"), cc: field("Cc"), bcc: field("Bcc"), html, text: text || html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(), madeByMailFlow };
 }
 
 export type OutgoingInput = { action?: string; to?: string; cc?: string; bcc?: string; subject?: string; body?: string; html?: string; draftId?: string };
@@ -300,12 +361,12 @@ export async function buildOutgoingMessage(
   input: OutgoingInput,
   uploads: OutgoingAttachment[],
   options: { draft?: boolean } = {},
-): Promise<{ raw: string; threadId?: string } | OutgoingFailure> {
+): Promise<{ raw: string; threadId?: string } | (OutgoingFailure & { invalid?: string[] })> {
   const body = typeof input.body === "string" ? input.body.trim() : "";
-  const composedHtml = typeof input.html === "string" && input.html.trim() ? sanitizeComposedHtml(input.html) : "";
-  if (!body || (input.action !== "reply" && input.action !== "replyAll" && input.action !== "forward")) {
-    return { error: "invalid_message", status: 400 };
-  }
+  const composedHtml = body && typeof input.html === "string" && input.html.trim() ? sanitizeComposedHtml(input.html) : "";
+  if (input.action !== "reply" && input.action !== "replyAll" && input.action !== "forward") return { error: "invalid_message", status: 400 };
+  // A reply needs something said; a forward may go with no note of its own, as in Gmail.
+  if (!body && input.action !== "forward") return { error: "invalid_message", status: 400 };
 
   const original = await gmail.users.messages.get({ userId: "me", id, format: "full" });
   const originalHeaders = headersOf(original.data);
@@ -314,7 +375,23 @@ export async function buildOutgoingMessage(
   const date = originalHeaders.get("date") ?? "";
   const messageId = cleanHeader(originalHeaders.get("message-id") ?? "");
   const references = cleanHeader(originalHeaders.get("references") ?? "");
-  const originalText = plainBody(original.data.payload) ?? original.data.snippet ?? "";
+  // Many messages (newsletters, school notices) have only an HTML version: quote that, not the snippet.
+  const originalHtmlSource = bodyOf(original.data.payload, "text/html") ?? "";
+  const originalText = plainBody(original.data.payload) || (originalHtmlSource ? htmlToText(originalHtmlSource) : "") || original.data.snippet || "";
+  const originalHtml = originalHtmlSource ? quotableHtml(originalHtmlSource) : textToHtml(originalText);
+  const inlineFound = inlineImageParts(original.data.payload, originalHtml);
+  const inline = await Promise.all(inlineFound.map(async ({ part, contentId }) => ({
+    filename: part.filename || "image",
+    mimeType: part.mimeType || "application/octet-stream",
+    contentId,
+    data: Buffer.from((part.body?.attachmentId
+      ? (await gmail.users.messages.attachments.get({ userId: "me", messageId: id, id: part.body.attachmentId })).data.data
+      : part.body?.data) ?? "", "base64url"),
+  })));
+  // What the user wrote, as HTML: the composer's formatting, or the plain text (a reply sent from the AI panel).
+  const ownHtml = composedHtml || textToHtml(body);
+  // An HTML version only when there is formatting to keep (the user's, or the original's); plain text otherwise.
+  const withHtml = Boolean(composedHtml || originalHtmlSource);
   const threadId = original.data.threadId ?? undefined;
   // Drafts remember which message they answer and how, so MailFlow can reopen
   // them in the composer. Sent mail is rebuilt without these headers.
@@ -322,36 +399,51 @@ export async function buildOutgoingMessage(
     ? { [DRAFT_SOURCE_HEADER]: cleanHeader(id), [DRAFT_ACTION_HEADER]: input.action }
     : {};
 
+  // Recipient fields the user filled in (the composer always sends them); without them a reply
+  // goes where Gmail would send it (replyRecipients). A draft keeps whatever is valid so far.
+  const typedFields = ["to", "cc", "bcc"].some((key) => typeof input[key as "to" | "cc" | "bcc"] === "string");
+  const typed = { to: recipientList(input.to), cc: recipientList(input.cc), bcc: recipientList(input.bcc) };
+  const invalid = [...typed.to.invalid, ...typed.cc.invalid, ...typed.bcc.invalid];
+  if (typedFields && !options.draft && invalid.length > 0) return { error: "invalid_recipient", status: 400, invalid };
+  const typedHeaders: Record<string, string> = typedFields && options.draft
+    ? Object.fromEntries((["To", "Cc", "Bcc"] as const).map((name) => {
+        const value = input[name.toLowerCase() as "to" | "cc" | "bcc"];
+        return [`${TYPED_HEADER}-${name}`, typeof value === "string" && value.trim() ? encodedHeader(value.slice(0, 2000)) : ""];
+      }))
+    : {};
+
   if (input.action === "reply" || input.action === "replyAll") {
-    const to = emailAddress(originalHeaders.get("reply-to") || from);
-    if (!to) return { error: "reply_address_missing", status: 400 };
-    let cc = "";
-    if (input.action === "replyAll") {
-      const me = ((await gmail.users.getProfile({ userId: "me" })).data.emailAddress ?? "").toLowerCase();
-      const others = forwardAddresses(`${originalHeaders.get("to") ?? ""},${originalHeaders.get("cc") ?? ""}`)
-        .split(", ")
-        .filter((address) => address && address.toLowerCase() !== me && address.toLowerCase() !== to.toLowerCase());
-      cc = [...new Set(others)].join(", ");
+    let to: string, cc = "", bcc = "";
+    if (typedFields) {
+      ({ to, cc, bcc } = { to: typed.to.list, cc: typed.cc.list, bcc: typed.bcc.list });
+      if (!to && !cc && !bcc && !options.draft) return { error: "recipient_missing", status: 400 };
+    } else {
+      const me = (await gmail.users.getProfile({ userId: "me" })).data.emailAddress ?? "";
+      const filled = replyRecipients({ from, replyTo: originalHeaders.get("reply-to") ?? "", to: originalHeaders.get("to") ?? "", cc: originalHeaders.get("cc") ?? "" }, me, input.action);
+      if (filled.to.length === 0) return { error: "reply_address_missing", status: 400 };
+      to = filled.to.join(", ");
+      cc = filled.cc.join(", ");
     }
     const raw = rawMessage({
       ...draftMarkers,
+      ...typedHeaders,
       To: to,
       Cc: cc,
+      Bcc: bcc,
       Subject: encodedHeader(prefixedSubject(subject, "Re:")),
       "In-Reply-To": messageId,
       References: cleanHeader(`${references} ${messageId}`),
     }, {
-      text: `${body}\r\n\r\nOn ${date}, ${cleanHeader(from)} wrote:\r\n${quote(originalText)}`,
-      html: composedHtml
-        ? `<div dir="ltr">${composedHtml}</div><br><div class="gmail_quote"><div dir="ltr">On ${escapeHtml(date)}, ${escapeHtml(cleanHeader(from))} wrote:<br></div><blockquote style="margin:0 0 0 .8ex;border-left:1px solid #ccc;padding-left:1ex">${textToHtml(originalText)}</blockquote></div>`
-        : undefined,
-    }, uploads);
+      text: `${body}\r\n\r\nOn ${quoteDate(date)} ${cleanHeader(from)} wrote:\r\n${quote(originalText)}`,
+      html: withHtml ? `<div dir="ltr">${ownHtml}</div><br><div class="gmail_quote"><div dir="ltr">On ${escapeHtml(quoteDate(date))} ${escapeHtml(cleanHeader(from))} wrote:<br></div><blockquote style="margin:0 0 0 .8ex;border-left:1px solid #ccc;padding-left:1ex">${originalHtml}</blockquote></div>` : undefined,
+    }, uploads, inline);
     return { raw, threadId };
   }
 
-  const to = forwardAddresses(input.to ?? "");
-  if (!to && !options.draft) return { error: "forward_address_missing", status: 400 };
-  const attachments = await Promise.all(attachmentParts(original.data.payload).map(async (part) => {
+  // A forward has no one to go to until the user names them (To, Cc or Bcc).
+  if (!typed.to.list && !typed.cc.list && !typed.bcc.list && !options.draft) return { error: "forward_address_missing", status: 400 };
+  // Images already carried inline with the quote are not attached a second time.
+  const attachments = await Promise.all(attachmentParts(original.data.payload).filter((part) => !inlineFound.some((found) => found.part === part)).map(async (part) => {
     const encoded = part.body?.attachmentId
       ? (await gmail.users.messages.attachments.get({
           userId: "me",
@@ -367,14 +459,15 @@ export async function buildOutgoingMessage(
   }));
   const raw = rawMessage({
     ...draftMarkers,
-    To: to,
+    ...typedHeaders,
+    To: typed.to.list,
+    Cc: typed.cc.list,
+    Bcc: typed.bcc.list,
     Subject: encodedHeader(prefixedSubject(subject, "Fwd:")),
   }, {
-    text: `${body}\r\n\r\n---------- Forwarded message ---------\r\nFrom: ${cleanHeader(from)}\r\nDate: ${cleanHeader(date)}\r\nSubject: ${cleanHeader(subject)}\r\n\r\n${originalText}`,
-    html: composedHtml
-      ? `<div dir="ltr">${composedHtml}</div><br><div class="gmail_quote"><div dir="ltr">---------- Forwarded message ---------<br>From: ${escapeHtml(cleanHeader(from))}<br>Date: ${escapeHtml(cleanHeader(date))}<br>Subject: ${escapeHtml(cleanHeader(subject))}<br><br></div>${textToHtml(originalText)}</div>`
-      : undefined,
-  }, [...attachments, ...uploads]);
+    text: `${body ? `${body}\r\n\r\n` : ""}---------- Forwarded message ---------\r\nFrom: ${cleanHeader(from)}\r\nDate: ${cleanHeader(date)}\r\nSubject: ${cleanHeader(subject)}\r\nTo: ${cleanHeader(originalHeaders.get("to") ?? "")}\r\n\r\n${originalText}`,
+    html: withHtml ? `${body ? `<div dir="ltr">${ownHtml}</div><br>` : ""}<div class="gmail_quote"><div dir="ltr">---------- Forwarded message ---------<br>From: ${escapeHtml(cleanHeader(from))}<br>Date: ${escapeHtml(cleanHeader(date))}<br>Subject: ${escapeHtml(cleanHeader(subject))}<br>To: ${escapeHtml(cleanHeader(originalHeaders.get("to") ?? ""))}<br><br></div>${originalHtml}</div>` : undefined,
+  }, [...attachments, ...uploads], inline);
   // A forward starts a new conversation, so it is not tied to the original thread.
   return { raw };
 }

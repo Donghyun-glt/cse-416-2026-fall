@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { createPortal } from "react-dom";
 import type { Priority } from "@/lib/mail-priority";
 import { noteAiError } from "@/lib/ai-issue-events";
+import { replyRecipients } from "@/lib/reply-recipients";
+import { RecipientInput } from "./recipient-input";
 import type { GmailAttachment } from "@/lib/gmail-message";
 import type { ReplyLength, ReplyTone } from "@/lib/reply-draft";
 import { CalendarSuggestions } from "./calendar-suggestions";
@@ -24,6 +26,8 @@ export type Mail = {
   id: string;
   subject: string;
   from: string;
+  /** Where the sender asks replies to go (mailing lists); empty or missing when not set. */
+  replyTo?: string;
   to: string;
   cc: string;
   unsubscribeUrl: string;
@@ -53,6 +57,8 @@ export type SavedDraft = {
   messageId: string;
   action: "reply" | "replyAll" | "forward";
   to: string;
+  cc?: string;
+  bcc?: string;
   html: string;
   text: string;
   attachments: { filename: string; mimeType: string; size: number; downloadUrl: string }[];
@@ -121,6 +127,21 @@ function senderAddress(from: string) {
 
 // Kept importable from here for the components that already do.
 export { initials };
+
+/** Whether the composer holds something to send or save: text, or (a forward may go without a note) recipients. */
+function hasContent(mode: ComposeMode | null, body: string, to: string) {
+  return Boolean(mode) && (Boolean(body.trim()) || (mode === "forward" && Boolean(to.trim())));
+}
+
+/** What the send route's error codes mean, in words. */
+function sendErrorText(error: string | undefined, invalid?: string[]) {
+  if (error === "invalid_recipient") return `Check ${invalid && invalid.length > 0 ? `“${invalid.join("”, “")}”` : "the recipients"}: that isn’t an email address.`;
+  if (error === "forward_address_missing" || error === "recipient_missing") return "Add at least one recipient.";
+  if (error === "reply_address_missing") return "This message has no address to reply to.";
+  if (error === "invalid_message") return "Write a message first.";
+  if (error === "gmail_send_failed") return "Gmail couldn’t send this message. Please try again.";
+  return error ? `Message could not be sent (${error}).` : "Message could not be sent.";
+}
 
 function splitAddresses(value: string) {
   return value.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map((item) => item.trim()).filter(Boolean);
@@ -642,13 +663,31 @@ export function MailDetail({ message, myEmail, deleting, error, position, total,
   const visibleAttachments = useMemo(() => message.attachments.filter((attachment) => !attachment.inline), [message.attachments]);
   const recipients = useMemo(() => [...splitAddresses(message.to), ...splitAddresses(message.cc)], [message.cc, message.to]);
   const me = myEmail.toLowerCase();
-  const otherRecipients = recipients.filter((recipient) => !recipient.toLowerCase().includes(me || "\u0000"));
   // The toolbar blends into the page until the message scrolls under it; only then does it get a backing.
   const [toolbarSentinel, toolbarStuck] = useStuck();
-  const canReplyAll = !message.draft && otherRecipients.length > 0;
+  // Who a reply or reply all goes to, filled in as Gmail does (Reply-To, the original To and Cc,
+  // never the user); the composer shows these in To/Cc fields the user can change.
+  const replySource = useMemo(() => ({ from: message.from, replyTo: message.replyTo ?? "", to: message.to, cc: message.cc }), [message.cc, message.from, message.replyTo, message.to]);
+  const defaultRecipients = useCallback((mode: ComposeMode) => {
+    if (mode === "forward") return { to: "", cc: "" };
+    const filled = replyRecipients(replySource, myEmail, mode);
+    return { to: filled.to.join(", "), cc: filled.cc.join(", ") };
+  }, [myEmail, replySource]);
+  // Reply all is offered when it reaches more people than Reply, as in Gmail; these are the extra people.
+  const replyAllExtras = useMemo(() => {
+    const single = replyRecipients(replySource, myEmail, "reply");
+    const all = replyRecipients(replySource, myEmail, "replyAll");
+    const inSingle = new Set([...single.to, ...single.cc].map((address) => address.toLowerCase()));
+    return [...all.to, ...all.cc].filter((address) => !inSingle.has(address.toLowerCase()));
+  }, [myEmail, replySource]);
+  const canReplyAll = !message.draft && replyAllExtras.length > 0;
 
   const [composeMode, setComposeMode] = useState<ComposeMode | null>(null);
-  const [forwardTo, setForwardTo] = useState("");
+  // The composer's recipient fields (every mode; a reply starts with Gmail's choice of people).
+  const [toField, setToField] = useState("");
+  const [ccField, setCcField] = useState("");
+  const [bccField, setBccField] = useState("");
+  const [showCopies, setShowCopies] = useState(false);
   const [body, setBody] = useState("");
   const [sending, setSending] = useState(false);
   const [composeError, setComposeError] = useState<string | null>(null);
@@ -701,7 +740,7 @@ export function MailDetail({ message, myEmail, deleting, error, position, total,
   const saveChainRef = useRef<Promise<void>>(Promise.resolve());
   // Latest composer contents, readable from timers and from unmount cleanup
   // (by then the editor element itself is already gone).
-  const composerStateRef = useRef<{ mode: ComposeMode | null; body: string; html: string; to: string; files: File[] }>({ mode: null, body: "", html: "", to: "", files: [] });
+  const composerStateRef = useRef<{ mode: ComposeMode | null; body: string; html: string; to: string; cc: string; bcc: string; files: File[] }>({ mode: null, body: "", html: "", to: "", cc: "", bcc: "", files: [] });
   // What was last saved, so reopening a draft (or a no-op render) does not save it again.
   const savedSignatureRef = useRef("");
   const pendingHtmlRef = useRef<string | null>(null);
@@ -724,13 +763,22 @@ export function MailDetail({ message, myEmail, deleting, error, position, total,
     return () => window.clearTimeout(timeout);
   }, [toast]);
 
+  const fillRecipients = (mode: ComposeMode) => {
+    const filled = defaultRecipients(mode);
+    setToField(filled.to);
+    setCcField(filled.cc);
+    setBccField("");
+    setShowCopies(Boolean(filled.cc));
+    return filled;
+  };
+
   const openComposer = (mode: ComposeMode) => {
     setComposeMode(mode);
-    setForwardTo("");
+    const filled = fillRecipients(mode);
     setBody("");
     setFiles([]);
     if (composerRef.current) composerRef.current.innerHTML = "";
-    composerStateRef.current = { mode, body: "", html: "", to: "", files: [] };
+    composerStateRef.current = { mode, body: "", html: "", to: filled.to, cc: filled.cc, bcc: "", files: [] };
     draftIdRef.current = "";
     dirtyRef.current = false;
     savedSignatureRef.current = "";
@@ -745,9 +793,11 @@ export function MailDetail({ message, myEmail, deleting, error, position, total,
     }, 0);
   };
 
-  // Switch between reply / reply all / forward without losing what was typed.
+  // Switch between reply / reply all / forward without losing what was typed. As in Gmail, the
+  // recipients change to the new kind's (a forward starts with none).
   const switchComposeMode = (mode: ComposeMode) => {
     setComposeMode(mode);
+    if (mode !== composeMode) fillRecipients(mode);
     setModeOpen(false);
     setComposeError(null);
     window.setTimeout(() => composerRef.current?.focus(), 0);
@@ -808,7 +858,7 @@ export function MailDetail({ message, myEmail, deleting, error, position, total,
   };
 
   const signatureOf = (state: typeof composerStateRef.current) =>
-    JSON.stringify([state.mode, state.to, state.body, state.html, state.files.map((file) => [file.name, file.size, file.lastModified])]);
+    JSON.stringify([state.mode, state.to, state.cc, state.bcc, state.body, state.html, state.files.map((file) => [file.name, file.size, file.lastModified])]);
 
   // Saves run one after another so an older save can never overwrite a newer one.
   const saveDraft = useCallback(() => {
@@ -818,7 +868,7 @@ export function MailDetail({ message, myEmail, deleting, error, position, total,
     }
     saveChainRef.current = saveChainRef.current.then(async () => {
       const state = composerStateRef.current;
-      if (!dirtyRef.current || !state.mode || !state.body.trim()) return;
+      if (!dirtyRef.current || !state.mode || !hasContent(state.mode, state.body, `${state.to}${state.cc}${state.bcc}`)) return;
       dirtyRef.current = false;
       const signature = signatureOf(state);
       setDraftStatus("saving");
@@ -826,6 +876,8 @@ export function MailDetail({ message, myEmail, deleting, error, position, total,
         const form = new FormData();
         form.set("action", state.mode);
         form.set("to", state.to);
+        form.set("cc", state.cc);
+        form.set("bcc", state.bcc);
         form.set("body", state.body);
         form.set("html", state.html);
         if (draftIdRef.current) form.set("draftId", draftIdRef.current);
@@ -847,13 +899,13 @@ export function MailDetail({ message, myEmail, deleting, error, position, total,
 
   // Autosave shortly after the user stops typing, attaching, or changing recipients.
   useEffect(() => {
-    composerStateRef.current = { ...composerStateRef.current, mode: composeMode, body, to: forwardTo, files };
-    if (!composeMode || !body.trim()) return;
+    composerStateRef.current = { ...composerStateRef.current, mode: composeMode, body, to: toField, cc: ccField, bcc: bccField, files };
+    if (!hasContent(composeMode, body, `${toField}${ccField}${bccField}`)) return;
     if (signatureOf(composerStateRef.current) === savedSignatureRef.current) return;
     dirtyRef.current = true;
     if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
     saveTimerRef.current = window.setTimeout(() => void saveDraft(), 1500);
-  }, [body, composeMode, files, forwardTo, revision, saveDraft]);
+  }, [bccField, body, ccField, composeMode, files, revision, saveDraft, toField]);
 
   // Leaving the message (back to the list, or opening another one) keeps the
   // unfinished reply in Drafts instead of losing it.
@@ -905,7 +957,9 @@ export function MailDetail({ message, myEmail, deleting, error, position, total,
     if (!loadedDraft || !bodyReady || composerStateRef.current.mode) return;
     const { draft, files: restored } = loadedDraft;
     const mode: ComposeMode = draft.action === "replyAll" && !canReplyAll ? "reply" : draft.action;
-    const state = { mode, body: draft.text, html: draft.html, to: draft.to, files: restored ?? [] };
+    // Drafts saved before replies had editable recipients carry none; those get Gmail's choice.
+    const recipients = draft.to || draft.cc || draft.bcc ? { to: draft.to, cc: draft.cc ?? "", bcc: draft.bcc ?? "" } : { ...defaultRecipients(mode), bcc: "" };
+    const state = { mode, body: draft.text, html: draft.html, ...recipients, files: restored ?? [] };
     composerStateRef.current = state;
     // If an attachment could not be brought back, leave the draft marked as
     // changed so the user sees it is not identical to what was saved.
@@ -915,7 +969,10 @@ export function MailDetail({ message, myEmail, deleting, error, position, total,
     pendingHtmlRef.current = draft.html;
     setLoadedDraft(null);
     setComposeMode(mode);
-    setForwardTo(draft.to);
+    setToField(recipients.to);
+    setCcField(recipients.cc);
+    setBccField(recipients.bcc);
+    setShowCopies(Boolean(recipients.cc || recipients.bcc));
     setBody(draft.text);
     setFiles(state.files);
     setDraftStatus("saved");
@@ -963,7 +1020,7 @@ export function MailDetail({ message, myEmail, deleting, error, position, total,
       saveTimerRef.current = null;
     }
     dirtyRef.current = false;
-    composerStateRef.current = { mode: null, body: "", html: "", to: "", files: [] };
+    composerStateRef.current = { mode: null, body: "", html: "", to: "", cc: "", bcc: "", files: [] };
     setComposeMode(null);
     setBody("");
     setFiles([]);
@@ -1118,7 +1175,8 @@ export function MailDetail({ message, myEmail, deleting, error, position, total,
   };
 
   const sendMessage = async () => {
-    if (!composeMode || !body.trim() || (composeMode === "forward" && !forwardTo.trim())) return;
+    const anyone = Boolean(`${toField}${ccField}${bccField}`.trim());
+    if (!composeMode || !anyone || (composeMode !== "forward" && !body.trim())) return;
     setSending(true);
     setComposeError(null);
     try {
@@ -1134,23 +1192,27 @@ export function MailDetail({ message, myEmail, deleting, error, position, total,
       // what clients without HTML support show; the HTML carries the formatting.
       const form = new FormData();
       form.set("action", composeMode);
-      form.set("to", forwardTo);
+      form.set("to", toField);
+      form.set("cc", ccField);
+      form.set("bcc", bccField);
       form.set("body", body);
       form.set("html", composerRef.current?.innerHTML ?? "");
       if (draftIdRef.current) form.set("draftId", draftIdRef.current);
       for (const file of files) form.append("files", file, file.name);
       const response = await fetch(`/api/gmail/messages/${encodeURIComponent(message.id)}/send`, { method: "POST", body: form });
-      const result = await response.json().catch(() => ({})) as { error?: string };
-      if (!response.ok) throw new Error(response.status === 413 || result.error === "attachments_too_large" ? `Attachments can be up to ${formatBytes(MAX_ATTACHMENT_BYTES)} in total.` : result.error ?? "Message could not be sent.");
+      const result = await response.json().catch(() => ({})) as { error?: string; invalid?: string[] };
+      if (!response.ok) throw new Error(response.status === 413 || result.error === "attachments_too_large" ? `Attachments can be up to ${formatBytes(MAX_ATTACHMENT_BYTES)} in total.` : sendErrorText(result.error, result.invalid));
       if (draftIdRef.current) onDraftChangeRef.current?.(false);
       draftIdRef.current = "";
       savedSignatureRef.current = "";
-      composerStateRef.current = { mode: null, body: "", html: "", to: "", files: [] };
+      composerStateRef.current = { mode: null, body: "", html: "", to: "", cc: "", bcc: "", files: [] };
       setDraftStatus("");
       setComposeMode(null);
       setBody("");
       setFiles([]);
-      setForwardTo("");
+      setToField("");
+      setCcField("");
+      setBccField("");
       setToast("Message sent");
       if (composeMode !== "forward") markReplied();
     } catch (sendError) {
@@ -1327,7 +1389,9 @@ export function MailDetail({ message, myEmail, deleting, error, position, total,
 
         {/* ---------- Inline composer: always starts blank, independent of the AI suggestion ---------- */}
         {composeMode && (() => {
-          const canSend = !sending && Boolean(body.trim()) && (composeMode !== "forward" || Boolean(forwardTo.trim()));
+          // A forward may go without a note of its own (as in Gmail); a reply needs text.
+          const canSend = !sending && Boolean(`${toField}${ccField}${bccField}`.trim()) && (composeMode === "forward" || Boolean(body.trim()));
+          const recipientField = "min-w-0 flex-1 bg-transparent py-1 outline-none placeholder:text-mail-muted";
           const modeLabel = composeMode === "forward" ? "Forward" : composeMode === "replyAll" ? "Reply all" : "Reply";
           return (
           <div className="flex gap-2.5 pt-6">
@@ -1349,18 +1413,20 @@ export function MailDetail({ message, myEmail, deleting, error, position, total,
                     </div>
                   )}
                 </div>
-                {composeMode === "forward" ? (
-                  <label className="flex min-w-0 flex-1 items-center gap-2 pt-0.5">
-                    <span className="shrink-0 text-mail-secondary">To</span>
-                    <input value={forwardTo} onChange={(event) => setForwardTo(event.target.value)} type="text" inputMode="email" placeholder="name@example.com, another@example.com" aria-label="Recipients" autoFocus
-                      className="min-w-0 flex-1 bg-transparent py-1 outline-none placeholder:text-mail-muted" />
-                  </label>
-                ) : (
-                  <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 pt-1.5">
-                    <span className="max-w-full truncate text-foreground">{sender}{address && address !== sender && <span className="text-mail-secondary"> ({address})</span>}</span>
-                    {composeMode === "replyAll" && otherRecipients.map((recipient) => <span key={recipient} className="max-w-full truncate rounded-full bg-mail-accent-tint px-2 py-0.5 text-xs text-foreground">{formatSender(recipient)}</span>)}
-                  </span>
-                )}
+                {/* To / Cc / Bcc for every kind of response, filled in as Gmail does and editable (contacts are suggested as you type). */}
+                <div className="min-w-0 flex-1">
+                  <div className="flex min-w-0 items-center gap-2 pt-0.5">
+                    <span className="w-7 shrink-0 text-mail-secondary">To</span>
+                    <RecipientInput value={toField} onChange={setToField} aria-label="To" placeholder="name@example.com, another@example.com" autoFocus={composeMode === "forward"} className={recipientField} />
+                    {!showCopies && <button type="button" onClick={() => setShowCopies(true)} className="shrink-0 px-1 text-xs text-mail-secondary hover:underline">Cc Bcc</button>}
+                  </div>
+                  {showCopies && (
+                    <>
+                      <div className="flex min-w-0 items-center gap-2"><span className="w-7 shrink-0 text-mail-secondary">Cc</span><RecipientInput value={ccField} onChange={setCcField} aria-label="Cc" className={recipientField} /></div>
+                      <div className="flex min-w-0 items-center gap-2"><span className="w-7 shrink-0 text-mail-secondary">Bcc</span><RecipientInput value={bccField} onChange={setBccField} aria-label="Bcc" className={recipientField} /></div>
+                    </>
+                  )}
+                </div>
               </div>
 
               {composeMode !== "forward" && (
@@ -1544,7 +1610,7 @@ export function MailDetail({ message, myEmail, deleting, error, position, total,
                 {canReplyAll && (
                   <label className="mt-3 flex items-center gap-2 text-xs text-mail-secondary">
                     <input type="checkbox" checked={replyAll} onChange={(event) => setReplyAll(event.target.checked)} className="accent-[#5944d8]" />
-                    Reply to everyone ({otherRecipients.map((recipient) => formatSender(recipient)).join(", ")})
+                    Reply to everyone ({replyAllExtras.map((recipient) => formatSender(recipient)).join(", ")})
                   </label>
                 )}
 

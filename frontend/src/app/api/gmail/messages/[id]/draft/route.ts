@@ -66,7 +66,7 @@ export async function GET(
         const inherited = userAttachments(source);
         attachments = attachments.filter((file) => !inherited.some((original) => original.filename === file.filename && original.size === file.size));
       }
-      return { draftId, messageId: draftMessage.id ?? "", action: content.action, to: content.to, html: content.html, text: content.text, attachments };
+      return { draftId, messageId: draftMessage.id ?? "", action: content.action, to: content.to, cc: content.cc, bcc: content.bcc, html: content.html, text: content.text, attachments };
     };
 
     if (target.data.labelIds?.includes("DRAFT")) {

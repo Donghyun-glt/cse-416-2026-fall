@@ -55,7 +55,7 @@ export const AI_PROVIDER_INFO: Record<AiProvider, AiProviderInfo> = {
   google: {
     product: "Gemini", company: "Google", subscription: "Google AI Pro or Ultra",
     keyUrl: "https://aistudio.google.com/apikey", billingUrl: "https://console.cloud.google.com/billing", limitsUrl: "https://console.cloud.google.com/apis/api/generativelanguage.googleapis.com/quotas",
-    keyPrefix: "AIza", logo: "/brand/gemini.svg", api: "gemini", baseUrl: "https://generativelanguage.googleapis.com/v1beta",
+    keyPrefix: "AIza", logo: "/brand/gemini.png", api: "gemini", baseUrl: "https://generativelanguage.googleapis.com/v1beta",
     dataNote: "On a free-tier key Google may use what is sent to improve its products; a key on a project with billing turned on is not used that way.",
     // Not GEMINI_MODEL(S): those name MailFlow's own built-in models.
     model: "gemini-3.8-flash", fallbackModel: "gemini-3.5-flash-lite", modelEnv: "GEMINI_USER_MODEL", fallbackModelEnv: "GEMINI_USER_FALLBACK_MODEL",

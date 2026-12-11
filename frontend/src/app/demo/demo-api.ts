@@ -13,7 +13,7 @@ import { DEMO_USER, ME, buildMailbox, calendarSeed, type DemoAnalysis, type Demo
 type Todo = Omit<MailTodo, "status"> & { status: MailTodo["status"]; audience?: string };
 type EventState = { status: "pending" | "saved" | "dismissed"; details: Record<string, unknown> };
 type FileRef = { filename: string; mimeType: string; size: number; downloadUrl: string };
-type ReplyDraft = { draftId: string; sourceId: string; messageId: string; action: SavedDraft["action"]; to: string; html: string; text: string; attachments: FileRef[] };
+type ReplyDraft = { draftId: string; sourceId: string; messageId: string; action: SavedDraft["action"]; to: string; cc: string; bcc: string; html: string; text: string; attachments: FileRef[] };
 type CalendarEvent = ReturnType<typeof calendarSeed>[number];
 type Answer = { id: string; answer: "yes" | "no"; about: "audience" | "kind"; text: string };
 
@@ -504,7 +504,7 @@ async function handle(url: URL, init: RequestInit): Promise<Response> {
         const draft = message.box === "draft"
           ? [...s.replyDrafts.values()].find((item) => item.messageId === id)
           : [...s.replyDrafts.values()].find((item) => item.sourceId === id);
-        const saved: SavedDraft | null = draft ? { draftId: draft.draftId, messageId: draft.messageId, action: draft.action, to: draft.to, html: draft.html, text: draft.text, attachments: draft.attachments } : null;
+        const saved: SavedDraft | null = draft ? { draftId: draft.draftId, messageId: draft.messageId, action: draft.action, to: draft.to, cc: draft.cc, bcc: draft.bcc, html: draft.html, text: draft.text, attachments: draft.attachments } : null;
         return json({ sourceId: message.box === "draft" ? draft?.sourceId ?? null : null, draft: saved });
       }
       if (method === "DELETE") { removeReplyDraft(params.get("draftId") ?? ""); return json({ ok: true }); }
@@ -514,8 +514,9 @@ async function handle(url: URL, init: RequestInit): Promise<Response> {
       const previous = s.replyDrafts.get(draftId);
       const messageId = previous?.messageId ?? newId("draft-message");
       const text = field(form, "body");
-      s.replyDrafts.set(draftId, { draftId, sourceId: id, messageId, action, to: field(form, "to"), html: field(form, "html"), text, attachments: await filesFrom(form) });
-      s.messages.set(messageId, { id: messageId, box: "draft", from: ME, to: replyRecipients(message, action, field(form, "to")), cc: "", subject: replySubject(action, message.subject), text, receivedAt: Date.now(), unread: false, starred: false, unsubscribeUrl: "", attachments: [], replyTo: id });
+      s.replyDrafts.set(draftId, { draftId, sourceId: id, messageId, action, to: field(form, "to"), cc: field(form, "cc"), bcc: field(form, "bcc"), html: field(form, "html"), text, attachments: await filesFrom(form) });
+      // The composer sends the recipient fields the user sees (filled in as Gmail does, then edited).
+      s.messages.set(messageId, { id: messageId, box: "draft", from: ME, to: form.has("to") ? field(form, "to") : replyRecipients(message, action, ""), cc: field(form, "cc"), subject: replySubject(action, message.subject), text, receivedAt: Date.now(), unread: false, starred: false, unsubscribeUrl: "", attachments: [], replyTo: id });
       return json({ draftId });
     }
     if (sub === "send") {
@@ -523,9 +524,13 @@ async function handle(url: URL, init: RequestInit): Promise<Response> {
       if (body.form) {
         const form = body.form;
         const action = field(form, "action");
-        const to = replyRecipients(message, action, field(form, "to"));
-        if (action === "forward" && invalidAddresses(to).length) return json({ error: "invalid_recipient" }, 400);
-        addSent(to, "", replySubject(action, message.subject), field(form, "body"), await filesFrom(form));
+        // The composer's To/Cc/Bcc, as on the real server: mistyped addresses are reported, and someone must be named.
+        const to = form.has("to") ? field(form, "to") : replyRecipients(message, action, "");
+        const cc = field(form, "cc"), bcc = field(form, "bcc");
+        const invalid = [to, cc, bcc].flatMap((value) => invalidAddresses(value));
+        if (invalid.length) return json({ error: "invalid_recipient", invalid }, 400);
+        if (!`${to}${cc}${bcc}`.trim()) return json({ error: action === "forward" ? "forward_address_missing" : "recipient_missing" }, 400);
+        addSent(to, cc, replySubject(action, message.subject), field(form, "body"), await filesFrom(form));
         removeReplyDraft(field(form, "draftId"));
       } else {
         const action = String(body.json?.action ?? "reply");

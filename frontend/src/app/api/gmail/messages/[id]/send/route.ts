@@ -30,7 +30,7 @@ export async function POST(
     const gmail = google.gmail({ version: "v1", auth: oauth2Client });
 
     const message = await buildOutgoingMessage(gmail, id, parsed.input, parsed.uploads);
-    if ("error" in message) return Response.json({ error: message.error }, { status: message.status });
+    if ("error" in message) return Response.json({ error: message.error, invalid: message.invalid }, { status: message.status });
 
     await gmail.users.messages.send({
       userId: "me",

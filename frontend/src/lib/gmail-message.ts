@@ -315,6 +315,8 @@ export function parseGmailMessage(message: gmail_v1.Schema$Message) {
     date: headers.get("date") || "",
     /** When the message was delivered here (ms). Gmail shows this time, not the sender's Date header. */
     receivedAt: deliveredAt(message),
+    /** Where replies should go when the sender asks (mailing lists, no-reply senders); empty when not set. */
+    replyTo: headers.get("reply-to") || "",
     to: headers.get("to") || "",
     cc: headers.get("cc") || "",
     unsubscribeUrl: unsubscribeUrl(headers.get("list-unsubscribe") ?? ""),

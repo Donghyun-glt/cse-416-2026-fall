@@ -244,7 +244,8 @@ export function AccountMenu({ profile, access, theme, onThemeChange }: {
 
         {/* Every tab stays mounted while Settings is open (hidden when not chosen), so switching
             tabs keeps unsaved edits; the stored parts load when Settings opens, so they show what is stored now. */}
-        <div id={`${tabsId}-general`} role="tabpanel" aria-labelledby={`${tabsId}-general-tab`} hidden={tab !== "general"} className={PANEL}>
+        {/* No PANEL here: its first child is the profile card, whose top border must stay. */}
+        <div id={`${tabsId}-general`} role="tabpanel" aria-labelledby={`${tabsId}-general-tab`} hidden={tab !== "general"}>
           <div className="mb-5 flex items-center gap-3 rounded-[13px] border border-mail-line bg-mail-muted-surface p-4">
             <ProfileAvatar label={avatar} picture={profile.picture} className="size-10 text-sm" />
             <div className="min-w-0"><p className="break-words text-sm font-bold">{displayName}</p><p className="mt-1 break-all text-xs text-mail-muted">{email}</p></div>
